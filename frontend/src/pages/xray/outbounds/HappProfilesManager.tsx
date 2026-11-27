@@ -52,6 +52,16 @@ interface HappProfilesManagerProps {
   onClose: () => void;
 }
 
+// HttpUtil sends form-urlencoded by default.
+// Happ profile API handlers use Gin ShouldBindJSON, so these requests
+// must explicitly declare application/json.
+const JSON_POST_OPTIONS = {
+  silent: true,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+};
+
 function ProfileSelection({
   source,
   onSave,
@@ -95,7 +105,14 @@ function ProfileSelection({
           Save selection
         </Button>
       </Space>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 8 }}>
+
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+          gap: 8,
+        }}
+      >
         {source.profiles.map((profile) => (
           <Checkbox
             key={profile.id}
@@ -140,7 +157,12 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
   const loadSources = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await HttpUtil.get<HappProfileSource[]>('/panel/api/xray/happ-profiles', undefined, { silent: true });
+      const response = await HttpUtil.get<HappProfileSource[]>(
+        '/panel/api/xray/happ-profiles',
+        undefined,
+        { silent: true },
+      );
+
       if (response?.success) {
         setSources(Array.isArray(response.obj) ? response.obj : []);
       } else {
@@ -166,15 +188,18 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
       messageApi.warning('Enter the JSON subscription URL first');
       return;
     }
+
     setPreviewing(true);
     setPreviewProfiles([]);
     setSelectedPreviewIds([]);
+
     try {
       const response = await HttpUtil.post<HappProfileInfo[]>(
         '/panel/api/xray/happ-profiles/preview',
         previewBody(),
-        { silent: true },
+        JSON_POST_OPTIONS,
       );
+
       if (response?.success && Array.isArray(response.obj)) {
         setPreviewProfiles(response.obj);
         messageApi.success(`Found ${response.obj.length} profiles`);
@@ -193,11 +218,14 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
       messageApi.warning('Provider name and URL are required');
       return;
     }
+
     if (previewProfiles.length === 0) {
       messageApi.warning('Preview the source and select the profiles first');
       return;
     }
+
     setCreating(true);
+
     try {
       const response = await HttpUtil.post<HappProfileSource>(
         '/panel/api/xray/happ-profiles',
@@ -211,8 +239,9 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
           updateInterval,
           selectedProfileIds: selectedPreviewIds,
         },
-        { silent: true },
+        JSON_POST_OPTIONS,
       );
+
       if (response?.success) {
         messageApi.success('Happ JSON source added');
         setRemark('');
@@ -235,26 +264,33 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
     const response = await HttpUtil.post<unknown>(
       `/panel/api/xray/happ-profiles/${id}/selection`,
       { selectedProfileIds },
-      { silent: true },
+      JSON_POST_OPTIONS,
     );
+
     if (!response?.success) {
       messageApi.error(response?.msg || 'Failed to save profile selection');
       return;
     }
+
     messageApi.success('Profile selection saved');
     await loadSources();
   }
 
   async function toggleSource(source: HappProfileSource, enabled: boolean) {
     setBusyId(source.id);
+
     try {
       const response = await HttpUtil.post<unknown>(
         `/panel/api/xray/happ-profiles/${source.id}/enabled`,
         { enabled },
-        { silent: true },
+        JSON_POST_OPTIONS,
       );
-      if (response?.success) await loadSources();
-      else messageApi.error(response?.msg || 'Failed to update source');
+
+      if (response?.success) {
+        await loadSources();
+      } else {
+        messageApi.error(response?.msg || 'Failed to update source');
+      }
     } catch {
       messageApi.error('Failed to update source');
     } finally {
@@ -264,12 +300,14 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
 
   async function refreshSource(id: number) {
     setBusyId(id);
+
     try {
       const response = await HttpUtil.post<HappProfileInfo[]>(
         `/panel/api/xray/happ-profiles/${id}/refresh`,
         undefined,
         { silent: true },
       );
+
       if (response?.success) {
         messageApi.success('Source refreshed');
         await loadSources();
@@ -285,12 +323,14 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
 
   async function deleteSource(id: number) {
     setBusyId(id);
+
     try {
       const response = await HttpUtil.post<unknown>(
         `/panel/api/xray/happ-profiles/${id}/del`,
         undefined,
         { silent: true },
       );
+
       if (response?.success) {
         messageApi.success('Source deleted');
         await loadSources();
@@ -307,6 +347,7 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
   return (
     <>
       {messageContextHolder}
+
       <Modal
         title="Happ JSON profiles"
         open={open}
@@ -322,16 +363,20 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
             message="Import complete Xray profiles"
             description="Only the top-level profiles you select will be published. Internal outbounds, DNS, routing rules and balancers stay intact."
           />
+
           <Form layout="vertical" size="small">
             <Form.Item label="Provider name" required>
               <Input value={remark} onChange={(event) => setRemark(event.target.value)} />
             </Form.Item>
+
             <Form.Item label="JSON URL" required>
               <Input value={url} onChange={(event) => setUrl(event.target.value)} />
             </Form.Item>
+
             <Form.Item label="User-Agent">
               <Input value={userAgent} onChange={(event) => setUserAgent(event.target.value)} />
             </Form.Item>
+
             <Form.Item label="Refresh interval (seconds)">
               <InputNumber
                 min={60}
@@ -341,18 +386,31 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
                 style={{ width: 180 }}
               />
             </Form.Item>
+
             <Space wrap>
               <Tooltip title="Allow fetching from private/internal IP addresses. Enable only for a trusted provider URL.">
-                <Checkbox checked={allowPrivate} onChange={(event) => setAllowPrivate(event.target.checked)}>
+                <Checkbox
+                  checked={allowPrivate}
+                  onChange={(event) => setAllowPrivate(event.target.checked)}
+                >
                   Allow private IP
                 </Checkbox>
               </Tooltip>
+
               <Tooltip title="Disable TLS certificate verification. Use only if the trusted provider has a broken certificate.">
-                <Checkbox checked={allowInsecure} onChange={(event) => setAllowInsecure(event.target.checked)}>
+                <Checkbox
+                  checked={allowInsecure}
+                  onChange={(event) => setAllowInsecure(event.target.checked)}
+                >
                   Allow insecure TLS
                 </Checkbox>
               </Tooltip>
-              <Button icon={<EyeOutlined aria-hidden />} loading={previewing} onClick={preview}>
+
+              <Button
+                icon={<EyeOutlined aria-hidden />}
+                loading={previewing}
+                onClick={preview}
+              >
                 Preview profiles
               </Button>
             </Space>
@@ -361,30 +419,52 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
           {previewProfiles.length > 0 && (
             <div>
               <Space style={{ marginBottom: 8 }} wrap>
-                <Typography.Text strong>Preview: {previewProfiles.length} profiles</Typography.Text>
-                <Button size="small" onClick={() => setSelectedPreviewIds(previewProfiles.map((p) => p.id))}>
+                <Typography.Text strong>
+                  Preview: {previewProfiles.length} profiles
+                </Typography.Text>
+
+                <Button
+                  size="small"
+                  onClick={() => setSelectedPreviewIds(previewProfiles.map((p) => p.id))}
+                >
                   Select all
                 </Button>
+
                 <Button size="small" onClick={() => setSelectedPreviewIds([])}>
                   Clear
                 </Button>
+
                 <Tag color="blue">Selected {selectedPreviewIds.length}</Tag>
               </Space>
-              <div style={{ maxHeight: 240, overflow: 'auto', display: 'grid', gap: 6 }}>
+
+              <div
+                style={{
+                  maxHeight: 240,
+                  overflow: 'auto',
+                  display: 'grid',
+                  gap: 6,
+                }}
+              >
                 {previewProfiles.map((profile) => (
                   <Checkbox
                     key={profile.id}
                     checked={selectedPreviewIds.includes(profile.id)}
-                    onChange={(event) => setSelectedPreviewIds((current) =>
-                      event.target.checked
-                        ? [...current, profile.id]
-                        : current.filter((id) => id !== profile.id),
-                    )}
+                    onChange={(event) =>
+                      setSelectedPreviewIds((current) =>
+                        event.target.checked
+                          ? [...current, profile.id]
+                          : current.filter((id) => id !== profile.id),
+                      )
+                    }
                   >
-                    {profile.remarks} <Typography.Text type="secondary">({profile.outboundCount} outbounds)</Typography.Text>
+                    {profile.remarks}{' '}
+                    <Typography.Text type="secondary">
+                      ({profile.outboundCount} outbounds)
+                    </Typography.Text>
                   </Checkbox>
                 ))}
               </div>
+
               <Button
                 type="primary"
                 icon={<PlusOutlined aria-hidden />}
@@ -400,11 +480,20 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
 
           <div>
             <Space style={{ marginBottom: 8 }}>
-              <Typography.Text strong>Configured sources ({sourceCount})</Typography.Text>
-              <Button size="small" icon={<ReloadOutlined aria-hidden />} loading={loading} onClick={loadSources}>
+              <Typography.Text strong>
+                Configured sources ({sourceCount})
+              </Typography.Text>
+
+              <Button
+                size="small"
+                icon={<ReloadOutlined aria-hidden />}
+                loading={loading}
+                onClick={loadSources}
+              >
                 Reload
               </Button>
             </Space>
+
             <Table<HappProfileSource>
               size="small"
               rowKey="id"
@@ -412,7 +501,9 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
               dataSource={sources}
               pagination={false}
               expandable={{
-                expandedRowRender: (source) => <ProfileSelection source={source} onSave={saveSelection} />,
+                expandedRowRender: (source) => (
+                  <ProfileSelection source={source} onSave={saveSelection} />
+                ),
                 rowExpandable: (source) => source.profiles.length > 0,
               }}
               columns={[
@@ -422,7 +513,10 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
                   render: (_: unknown, source) => (
                     <div>
                       <div>{source.remark}</div>
-                      <Typography.Text type="secondary" style={{ fontSize: 11, wordBreak: 'break-all' }}>
+                      <Typography.Text
+                        type="secondary"
+                        style={{ fontSize: 11, wordBreak: 'break-all' }}
+                      >
                         {source.url}
                       </Typography.Text>
                     </div>
@@ -431,12 +525,14 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
                 {
                   title: 'Profiles',
                   align: 'center',
-                  render: (_: unknown, source) => `${source.selectedProfileIds.length}/${source.profiles.length}`,
+                  render: (_: unknown, source) =>
+                    `${source.selectedProfileIds.length}/${source.profiles.length}`,
                 },
                 {
                   title: 'Last update',
                   dataIndex: 'lastUpdated',
-                  render: (value: number) => value ? new Date(value * 1000).toLocaleString() : 'Never',
+                  render: (value: number) =>
+                    value ? new Date(value * 1000).toLocaleString() : 'Never',
                 },
                 {
                   title: 'Enabled',
@@ -457,18 +553,30 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
                       <Tooltip title={source.lastError || 'Refresh source'}>
                         <Button
                           size="small"
-                          icon={source.lastError ? <WarningOutlined aria-hidden /> : <ReloadOutlined aria-hidden />}
+                          icon={
+                            source.lastError ? (
+                              <WarningOutlined aria-hidden />
+                            ) : (
+                              <ReloadOutlined aria-hidden />
+                            )
+                          }
                           loading={busyId === source.id}
                           onClick={() => refreshSource(source.id)}
                         />
                       </Tooltip>
+
                       <Popconfirm
                         title="Delete this source?"
                         onConfirm={() => deleteSource(source.id)}
                         okText="Delete"
                         cancelText="Cancel"
                       >
-                        <Button size="small" danger icon={<DeleteOutlined aria-hidden />} loading={busyId === source.id} />
+                        <Button
+                          size="small"
+                          danger
+                          icon={<DeleteOutlined aria-hidden />}
+                          loading={busyId === source.id}
+                        />
                       </Popconfirm>
                     </Space>
                   ),
