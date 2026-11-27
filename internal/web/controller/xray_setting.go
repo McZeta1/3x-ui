@@ -30,12 +30,16 @@ type XraySettingController struct {
 	NordService                 integration.NordService
 	PiaService                  integration.PiaService
 	OutboundSubscriptionService service.OutboundSubscriptionService
+	HappProfileService          *service.HappProfileSubscriptionService
 	GeodataService              service.GeodataService
 }
 
 // NewXraySettingController creates a new XraySettingController and initializes its routes.
 func NewXraySettingController(g *gin.RouterGroup) *XraySettingController {
-	a := &XraySettingController{PiaService: *integration.NewPiaService()}
+	a := &XraySettingController{
+		PiaService:         *integration.NewPiaService(),
+		HappProfileService: service.NewHappProfileSubscriptionService(),
+	}
 	a.initRouter(g)
 	return a
 }
@@ -73,6 +77,16 @@ func (a *XraySettingController) initRouter(g *gin.RouterGroup) {
 	g.DELETE("/outbound-subs/:id", a.deleteOutboundSub)
 	g.POST("/outbound-subs/:id/del", a.deleteOutboundSub) // POST alias for clients that can't send DELETE
 	g.POST("/outbound-subs/parse", a.parseOutboundSubURL) // preview without saving
+
+	// Complete Xray JSON profiles intended for direct import into Happ.
+	g.GET("/happ-profiles", a.listHappProfiles)
+	g.POST("/happ-profiles/preview", a.previewHappProfiles)
+	g.POST("/happ-profiles", a.createHappProfileSource)
+	g.POST("/happ-profiles/:id/selection", a.setHappProfileSelection)
+	g.POST("/happ-profiles/:id/enabled", a.setHappProfileEnabled)
+	g.POST("/happ-profiles/:id/refresh", a.refreshHappProfileSource)
+	g.DELETE("/happ-profiles/:id", a.deleteHappProfileSource)
+	g.POST("/happ-profiles/:id/del", a.deleteHappProfileSource) // POST alias for clients that cannot send DELETE
 }
 
 // getXraySetting retrieves the Xray configuration template, inbound tags, and outbound test URL.
@@ -661,4 +675,110 @@ func parseIntSafe(s string) (int, error) {
 	var v int
 	_, err := fmt.Sscanf(s, "%d", &v)
 	return v, err
+}
+
+// --- Happ JSON profile subscription handlers ---
+
+func (a *XraySettingController) listHappProfiles(c *gin.Context) {
+	list, err := a.HappProfileService.List()
+	if err != nil {
+		jsonMsg(c, "Failed to list Happ profile sources", err)
+		return
+	}
+	jsonObj(c, list, nil)
+}
+
+func (a *XraySettingController) previewHappProfiles(c *gin.Context) {
+	var input service.HappProfileSourceInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		jsonMsg(c, "Invalid Happ profile source request", err)
+		return
+	}
+	profiles, err := a.HappProfileService.Preview(input)
+	if err != nil {
+		jsonMsg(c, "Failed to fetch/parse Happ profile JSON", err)
+		return
+	}
+	jsonObj(c, profiles, nil)
+}
+
+func (a *XraySettingController) createHappProfileSource(c *gin.Context) {
+	var input service.HappProfileSourceInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		jsonMsg(c, "Invalid Happ profile source request", err)
+		return
+	}
+	created, err := a.HappProfileService.Create(input)
+	if err != nil {
+		jsonMsg(c, "Failed to create Happ profile source", err)
+		return
+	}
+	jsonObj(c, created, nil)
+}
+
+func (a *XraySettingController) setHappProfileSelection(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil || id <= 0 {
+		jsonMsg(c, "Invalid id", common.NewError("invalid Happ profile source id"))
+		return
+	}
+	var input struct {
+		SelectedProfileIDs []string `json:"selectedProfileIds"`
+	}
+	if err := c.ShouldBindJSON(&input); err != nil {
+		jsonMsg(c, "Invalid profile selection", err)
+		return
+	}
+	if err := a.HappProfileService.SetSelection(id, input.SelectedProfileIDs); err != nil {
+		jsonMsg(c, "Failed to save Happ profile selection", err)
+		return
+	}
+	jsonObj(c, "", nil)
+}
+
+func (a *XraySettingController) setHappProfileEnabled(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil || id <= 0 {
+		jsonMsg(c, "Invalid id", common.NewError("invalid Happ profile source id"))
+		return
+	}
+	var input struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := c.ShouldBindJSON(&input); err != nil {
+		jsonMsg(c, "Invalid enabled flag", err)
+		return
+	}
+	if err := a.HappProfileService.SetEnabled(id, input.Enabled); err != nil {
+		jsonMsg(c, "Failed to update Happ profile source", err)
+		return
+	}
+	jsonObj(c, "", nil)
+}
+
+func (a *XraySettingController) refreshHappProfileSource(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil || id <= 0 {
+		jsonMsg(c, "Invalid id", common.NewError("invalid Happ profile source id"))
+		return
+	}
+	profiles, err := a.HappProfileService.Refresh(id)
+	if err != nil {
+		jsonMsg(c, "Happ profile refresh failed", err)
+		return
+	}
+	jsonObj(c, profiles, nil)
+}
+
+func (a *XraySettingController) deleteHappProfileSource(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil || id <= 0 {
+		jsonMsg(c, "Invalid id", common.NewError("invalid Happ profile source id"))
+		return
+	}
+	if err := a.HappProfileService.Delete(id); err != nil {
+		jsonMsg(c, "Failed to delete Happ profile source", err)
+		return
+	}
+	jsonObj(c, "", nil)
 }

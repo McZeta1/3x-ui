@@ -62,6 +62,7 @@ import { originalOutboundIndex } from './outbounds-tab-helpers';
 import { useOutboundColumns } from './useOutboundColumns';
 import OutboundCardList from './OutboundCardList';
 import SubscriptionOutbounds from './SubscriptionOutbounds';
+import HappProfilesManager from './HappProfilesManager';
 
 const defaultOutboundSubscriptionUserAgent = '3x-ui-outbound-sub/1.0';
 
@@ -135,6 +136,7 @@ export default function OutboundsTab({
 
   // Subscription manager (CRUD + reorder + refresh + preview)
   const [subDrawerOpen, setSubDrawerOpen] = useState(false);
+  const [happProfilesOpen, setHappProfilesOpen] = useState(false);
   const [subs, setSubs] = useState<OutboundSub[]>([]);
   const [subsLoading, setSubsLoading] = useState(false);
   const [newSub, setNewSub] = useState({
@@ -561,6 +563,9 @@ export default function OutboundsTab({
               <Button icon={<CloudOutlined aria-hidden />} onClick={openSubManager}>
                 {t('pages.xray.outboundSub.manage')}
               </Button>
+              <Button icon={<ApiOutlined aria-hidden />} onClick={() => setHappProfilesOpen(true)}>
+                Happ JSON
+              </Button>
               <Dropdown
                 trigger={['click']}
                 menu={{
@@ -711,6 +716,7 @@ export default function OutboundsTab({
         )}
       </Space>
 
+      <HappProfilesManager open={happProfilesOpen} onClose={() => setHappProfilesOpen(false)} />
       <Modal
         title={t('pages.xray.outboundSub.title')}
         open={subDrawerOpen}

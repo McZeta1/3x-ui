@@ -3001,6 +3001,46 @@ export const sections: readonly Section[] = [
           },
         ],
       },
+      {
+        method: 'GET',
+        path: '/panel/api/xray/happ-profiles',
+        summary: 'List configured Happ JSON profile subscriptions.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/xray/happ-profiles',
+        summary: 'Create a Happ JSON profile subscription.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/xray/happ-profiles/preview',
+        summary: 'Preview profiles available from a remote Happ JSON source.',
+      },
+      {
+        method: 'DELETE',
+        path: '/panel/api/xray/happ-profiles/:id',
+        summary: 'Delete a Happ JSON profile subscription.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/xray/happ-profiles/:id/del',
+        summary: 'Delete a Happ JSON profile subscription.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/xray/happ-profiles/:id/enabled',
+        summary: 'Enable or disable a Happ JSON profile subscription.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/xray/happ-profiles/:id/refresh',
+        summary: 'Refresh profiles from a Happ JSON source.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/xray/happ-profiles/:id/selection',
+        summary: 'Update selected profiles for a Happ JSON subscription.',
+      },
     ],
   },
 

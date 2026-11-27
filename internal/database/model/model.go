@@ -1561,6 +1561,29 @@ type OutboundSubscription struct {
 	OutboundCount        int    `json:"outboundCount" gorm:"-"`
 }
 
+
+// HappProfileSubscription stores a remote array of complete Xray client
+// configurations. Unlike OutboundSubscription, these documents are never
+// merged into the panel's own Xray process; selected profiles are delivered
+// unchanged to Happ clients.
+type HappProfileSubscription struct {
+	Id                   int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	Remark               string `json:"remark"`
+	Url                  string `json:"url"`
+	UserAgent            string `json:"userAgent"`
+	Enabled              bool   `json:"enabled" gorm:"default:true"`
+	AllowPrivate         bool   `json:"allowPrivate" gorm:"default:false"`
+	AllowInsecure        bool   `json:"allowInsecure" gorm:"default:false"`
+	UpdateInterval       int    `json:"updateInterval" gorm:"default:3600"`
+	SelectedProfileIDs   string `json:"-" gorm:"type:text"`
+	LastFetchedProfiles  string `json:"-" gorm:"type:text"`
+	LastUpdated          int64  `json:"lastUpdated"`
+	LastAttempt          int64  `json:"lastAttempt"`
+	LastError            string `json:"lastError" gorm:"type:text"`
+	CreatedAt            int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
+	UpdatedAt            int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
+}
+
 // SubBalancer is one extra JSON-subscription config document whose members are
 // the selected inbounds' proxy outbounds. SortOrder shares SubSortIndex semantics.
 type SubBalancer struct {

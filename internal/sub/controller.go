@@ -88,6 +88,7 @@ type SUBController struct {
 	subService      *SubService
 	subJsonService  *SubJsonService
 	subClashService *SubClashService
+	happProfileService *service.HappProfileSubscriptionService
 	clientService   service.ClientService
 	settingService  service.SettingService
 
@@ -353,6 +354,7 @@ func NewSUBController(g *gin.RouterGroup, options ...SUBControllerOption) *SUBCo
 		subService:      sub,
 		subJsonService:  subJsonSvc,
 		subClashService: NewSubClashService(config.subClashEnableRouting, config.subClashRules, config.subClashRemoteDNS, sub),
+		happProfileService: service.NewHappProfileSubscriptionService(),
 
 		subTemplateCache:     map[string]*cachedSubTemplate{},
 		releaseSettingsCache: releaseSettingsCache,
@@ -399,6 +401,13 @@ func (a *SUBController) initRouter(g *gin.RouterGroup) {
 			gLegacy.GET(":subid", a.subClashLegacy)
 			gLegacy.HEAD(":subid", a.subClashLegacy)
 		}
+	}
+	if owner := a.configuredSubscriptionPathOwner("/happ-json/"); owner != "" {
+		logger.Warningf("Happ JSON subscription path %q is unavailable because it conflicts with the configured %s path", "/happ-json/", owner)
+	} else {
+		gHapp := g.Group("/happ-json/", setNoCacheHeaders)
+		gHapp.GET(":subid", a.happJson)
+		gHapp.HEAD(":subid", a.happJson)
 	}
 }
 
@@ -908,6 +917,40 @@ func (a *SUBController) serveJsonBody(c *gin.Context, alwaysReturnArray bool, co
 
 	c.Data(200, contentType, []byte(jsonSub))
 	return true
+}
+
+// happJson serves selected complete Xray JSON profiles from external feeds.
+// It deliberately reuses the same client/HWID validation and subscription
+// fetch accounting as the built-in JSON endpoint.
+func (a *SUBController) happJson(c *gin.Context) {
+	if !a.enforceHwid(c, hwidJSON) {
+		return
+	}
+	profiles, err := a.happProfileService.GetSelectedProfiles()
+	if err != nil {
+		logger.Warningf("Happ JSON subscription read failed: %v", err)
+		c.Status(http.StatusInternalServerError)
+		return
+	}
+	if len(profiles) == 0 {
+		c.Status(http.StatusNotFound)
+		return
+	}
+	body, err := json.Marshal(profiles)
+	if err != nil {
+		logger.Warningf("Happ JSON subscription serialization failed: %v", err)
+		c.Status(http.StatusInternalServerError)
+		return
+	}
+	// Do not apply the panel-wide Routing header here: every document already
+	// contains its own DNS, routing rules and balancers. An additional global
+	// Happ routing header could override the provider's per-profile behaviour.
+	c.Header("Profile-Update-Interval", a.updateInterval)
+	c.Header("Content-Type", "application/json; charset=utf-8")
+	c.Header("Cache-Control", "no-store")
+	c.Header("Content-Disposition", `attachment; filename="happ-subscription.json"`)
+	c.Data(http.StatusOK, "application/json; charset=utf-8", body)
+	a.recordSubscriptionFetch(c)
 }
 
 func (a *SUBController) subClashs(c *gin.Context) {
