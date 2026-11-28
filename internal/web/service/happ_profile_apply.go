@@ -1,11 +1,16 @@
 package service
 
 import (
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
+
+	"golang.org/x/crypto/curve25519"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
@@ -94,7 +99,10 @@ func (s *HappProfileSubscriptionService) buildSourcePlan(row *model.HappProfileS
 	if len(profiles) == 0 {
 		return nil, errors.New("none of the selected Happ profiles is still in the feed")
 	}
-	return buildHappPlan(profiles)
+	settingService := &SettingService{}
+	certFile, _ := settingService.GetCertFile()
+	keyFile, _ := settingService.GetKeyFile()
+	return buildHappPlan(profiles, happPlanOptions{TLSCertFile: certFile, TLSKeyFile: keyFile})
 }
 
 // Plan returns what applying this source would create, without changing anything.
@@ -552,8 +560,8 @@ type happInboundSyncResult struct {
 	Changed bool
 }
 
-// applyPlanInbounds creates, updates and removes the panel inbounds that stand
-// for each profile's listener. A tag owned by another inbound is never taken over.
+// applyPlanInbounds creates, updates and removes the panel inbound that stands
+// for each profile. A tag owned by another inbound is never taken over.
 func (s *HappProfileSubscriptionService) applyPlanInbounds(plan *happPlan, state happApplyState) (happInboundSyncResult, error) {
 	var result happInboundSyncResult
 	inboundService := &InboundService{}
@@ -561,18 +569,34 @@ func (s *HappProfileSubscriptionService) applyPlanInbounds(plan *happPlan, state
 	if err != nil {
 		return result, err
 	}
-	byTag := make(map[string]*model.Inbound, len(existing))
-	usedPorts := map[int]bool{reservedAPIPort(): true}
-	for _, inbound := range existing {
-		byTag[inbound.Tag] = inbound
-		usedPorts[inbound.Port] = true
-	}
 	owned := happStringSet(state.Inbounds)
 	planned := make(map[string]bool, len(plan.Inbounds))
+	for _, entity := range plan.Inbounds {
+		planned[entity.Tag] = true
+	}
+
+	// Drop what the plan no longer holds before creating anything: a stale
+	// inbound may be the one sitting on the port its replacement wants.
+	byTag := make(map[string]*model.Inbound, len(existing))
+	for _, inbound := range existing {
+		if owned[inbound.Tag] && !planned[inbound.Tag] {
+			if _, err := inboundService.DelInbound(inbound.Id); err != nil {
+				return result, fmt.Errorf("delete inbound %q: %w", inbound.Tag, err)
+			}
+			result.Deleted++
+			result.Changed = true
+			continue
+		}
+		byTag[inbound.Tag] = inbound
+	}
+
+	usedPorts := map[int]bool{reservedAPIPort(): true}
+	for _, inbound := range byTag {
+		usedPorts[inbound.Port] = true
+	}
 	owner := happOwnerUserId()
 
 	for _, entity := range plan.Inbounds {
-		planned[entity.Tag] = true
 		if inbound, ok := byTag[entity.Tag]; ok {
 			if !owned[entity.Tag] {
 				// A failed apply can leave a created inbound without an ownership
@@ -597,6 +621,9 @@ func (s *HappProfileSubscriptionService) applyPlanInbounds(plan *happPlan, state
 				inbound.UserId = owner
 				result.Changed = true
 			}
+			// Keep the keys this inbound already serves: regenerating them would
+			// invalidate every client link on each refresh.
+			entity.StreamSettings = happPreserveRealitySecrets(entity.StreamSettings, inbound.StreamSettings)
 			next := happUpdatedInbound(inbound, entity)
 			if next == nil {
 				result.Applied++
@@ -616,17 +643,22 @@ func (s *HappProfileSubscriptionService) applyPlanInbounds(plan *happPlan, state
 		if port == 0 {
 			return result, fmt.Errorf("no free port for inbound %q", entity.Tag)
 		}
+		stream, err := happInboundStreamWithSecrets(entity.StreamSettings)
+		if err != nil {
+			return result, fmt.Errorf("inbound %q: %w", entity.Tag, err)
+		}
 		created := &model.Inbound{
-			UserId:       owner,
-			Remark:       entity.Remark,
-			Enable:       true,
-			Listen:       entity.Listen,
-			Port:         port,
-			Protocol:     entity.Protocol,
-			Settings:     entity.Settings,
-			Sniffing:     entity.Sniffing,
-			Tag:          entity.Tag,
-			TrafficReset: "never",
+			UserId:         owner,
+			Remark:         entity.Remark,
+			Enable:         true,
+			Listen:         entity.Listen,
+			Port:           port,
+			Protocol:       entity.Protocol,
+			Settings:       entity.Settings,
+			Sniffing:       entity.Sniffing,
+			StreamSettings: stream,
+			Tag:            entity.Tag,
+			TrafficReset:   "never",
 		}
 		saved, _, err := inboundService.AddInbound(created)
 		if err != nil {
@@ -640,19 +672,6 @@ func (s *HappProfileSubscriptionService) applyPlanInbounds(plan *happPlan, state
 		result.Applied++
 		result.Changed = true
 	}
-
-	if len(owned) > 0 {
-		for _, inbound := range existing {
-			if !owned[inbound.Tag] || planned[inbound.Tag] {
-				continue
-			}
-			if _, err := inboundService.DelInbound(inbound.Id); err != nil {
-				return result, fmt.Errorf("delete inbound %q: %w", inbound.Tag, err)
-			}
-			result.Deleted++
-			result.Changed = true
-		}
-	}
 	return result, nil
 }
 
@@ -663,16 +682,12 @@ func happUpdatedInbound(stored *model.Inbound, entity happPlannedInbound) *model
 	if entity.Sniffing != "" {
 		sniffing = entity.Sniffing
 	}
-	stream := stored.StreamSettings
-	if !happInboundHasStream(entity.Protocol) {
-		stream = ""
-	}
 	if stored.Protocol == entity.Protocol &&
 		stored.Listen == entity.Listen &&
 		stored.Remark == entity.Remark &&
 		happTextEqual(stored.Settings, entity.Settings) &&
 		happTextEqual(stored.Sniffing, sniffing) &&
-		happTextEqual(stored.StreamSettings, stream) {
+		happTextEqual(stored.StreamSettings, entity.StreamSettings) {
 		return nil
 	}
 	next := *stored
@@ -681,17 +696,110 @@ func happUpdatedInbound(stored *model.Inbound, entity happPlannedInbound) *model
 	next.Listen = entity.Listen
 	next.Settings = entity.Settings
 	next.Sniffing = sniffing
-	next.StreamSettings = stream
+	next.StreamSettings = entity.StreamSettings
 	return &next
 }
 
-func happInboundHasStream(protocol model.Protocol) bool {
-	switch protocol {
-	case model.VLESS, model.VMESS, model.Trojan, model.Shadowsocks, model.Hysteria, model.WireGuard, model.MASQUE:
-		return true
-	default:
-		return false
+// happInboundStreamWithSecrets fills the server-side secrets a REALITY stream
+// needs; the caller only does this for a new inbound, then reuses the result.
+func happInboundStreamWithSecrets(raw string) (string, error) {
+	if strings.TrimSpace(raw) == "" {
+		return "", nil
 	}
+	var stream map[string]any
+	if err := json.Unmarshal([]byte(raw), &stream); err != nil {
+		return "", err
+	}
+	reality, _ := stream["realitySettings"].(map[string]any)
+	if reality == nil {
+		return raw, nil
+	}
+	privateKey, publicKey, err := happRealityKeyPair()
+	if err != nil {
+		return "", err
+	}
+	shortID, err := happRealityShortID()
+	if err != nil {
+		return "", err
+	}
+	reality["privateKey"] = privateKey
+	reality["shortIds"] = []any{shortID}
+	settings, _ := reality["settings"].(map[string]any)
+	if settings == nil {
+		settings = map[string]any{}
+		reality["settings"] = settings
+	}
+	settings["publicKey"] = publicKey
+	encoded, err := json.Marshal(stream)
+	if err != nil {
+		return "", err
+	}
+	return string(encoded), nil
+}
+
+// happPreserveRealitySecrets keeps the keys an existing REALITY inbound already
+// serves, so a refresh does not invalidate every client link.
+func happPreserveRealitySecrets(desired, stored string) string {
+	if strings.TrimSpace(desired) == "" || strings.TrimSpace(stored) == "" {
+		return desired
+	}
+	var want, have map[string]any
+	if json.Unmarshal([]byte(desired), &want) != nil || json.Unmarshal([]byte(stored), &have) != nil {
+		return desired
+	}
+	wantReality, _ := want["realitySettings"].(map[string]any)
+	haveReality, _ := have["realitySettings"].(map[string]any)
+	if wantReality == nil || haveReality == nil {
+		return desired
+	}
+	privateKey := happString(haveReality["privateKey"])
+	if privateKey == "" {
+		return desired
+	}
+	wantReality["privateKey"] = privateKey
+	if shortIDs, ok := haveReality["shortIds"]; ok {
+		wantReality["shortIds"] = shortIDs
+	}
+	if haveSettings, ok := haveReality["settings"].(map[string]any); ok {
+		if publicKey := happString(haveSettings["publicKey"]); publicKey != "" {
+			settings, _ := wantReality["settings"].(map[string]any)
+			if settings == nil {
+				settings = map[string]any{}
+				wantReality["settings"] = settings
+			}
+			settings["publicKey"] = publicKey
+		}
+	}
+	encoded, err := json.Marshal(want)
+	if err != nil {
+		return desired
+	}
+	return string(encoded)
+}
+
+// happRealityKeyPair mints a REALITY server key pair in the base64url form the
+// panel and Xray expect (32 raw bytes, no padding).
+func happRealityKeyPair() (string, string, error) {
+	private := make([]byte, curve25519.ScalarSize)
+	if _, err := rand.Read(private); err != nil {
+		return "", "", err
+	}
+	private[0] &= 248
+	private[31] &= 127
+	private[31] |= 64
+	public, err := curve25519.X25519(private, curve25519.Basepoint)
+	if err != nil {
+		return "", "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(private), base64.RawURLEncoding.EncodeToString(public), nil
+}
+
+func happRealityShortID() (string, error) {
+	raw := make([]byte, 8)
+	if _, err := rand.Read(raw); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(raw), nil
 }
 
 func happTextEqual(left, right string) bool {

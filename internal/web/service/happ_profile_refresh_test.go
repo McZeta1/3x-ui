@@ -54,7 +54,7 @@ func TestHappRefreshUpdatesPanelEntitiesByName(t *testing.T) {
 	}
 
 	var stored model.Inbound
-	if err := databaseGetFirstInbound("Alpha · socks", &stored); err != nil {
+	if err := databaseGetFirstInbound("Alpha", &stored); err != nil {
 		t.Fatalf("load created inbound: %v", err)
 	}
 	originalPort := stored.Port
@@ -88,7 +88,7 @@ func TestHappRefreshUpdatesPanelEntitiesByName(t *testing.T) {
 	}
 
 	var refreshed model.Inbound
-	if err := databaseGetFirstInbound("Alpha · socks", &refreshed); err != nil {
+	if err := databaseGetFirstInbound("Alpha", &refreshed); err != nil {
 		t.Fatalf("reload inbound: %v", err)
 	}
 	if refreshed.Port != originalPort {
@@ -127,10 +127,10 @@ func TestHappSelectionChangeRemovesDeselectedProfile(t *testing.T) {
 		t.Fatalf("the deselected profile's outbounds survived: %v", tags)
 	}
 	inboundTags := happInboundTags(t)
-	if containsString(inboundTags, "Beta · socks") {
+	if containsString(inboundTags, "Beta") {
 		t.Fatalf("the deselected profile's inbound survived: %v", inboundTags)
 	}
-	if !containsString(inboundTags, "Alpha · socks") {
+	if !containsString(inboundTags, "Alpha") {
 		t.Fatalf("the kept profile's inbound disappeared: %v", inboundTags)
 	}
 }

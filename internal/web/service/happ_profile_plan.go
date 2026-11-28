@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -34,13 +33,10 @@ type happProfileConfig struct {
 }
 
 type happInboundSpec struct {
-	Tag            string
-	Protocol       string
-	Listen         string
-	Port           int
-	Settings       json.RawMessage
-	StreamSettings json.RawMessage
-	Sniffing       json.RawMessage
+	Tag      string
+	Protocol string
+	Port     int
+	Sniffing json.RawMessage
 }
 
 type happOutboundSpec struct {
@@ -87,15 +83,14 @@ type happPlannedRule struct {
 }
 
 type happPlannedInbound struct {
-	Tag        string
-	Remark     string
-	Protocol   model.Protocol
-	Listen     string
-	Port       int
-	Settings   string
-	Sniffing   string
-	SourceTag  string
-	SourcePort int
+	Tag            string
+	Remark         string
+	Protocol       model.Protocol
+	Listen         string
+	Port           int
+	Settings       string
+	Sniffing       string
+	StreamSettings string
 }
 
 // parseHappProfile extracts every section the panel can apply from one profile.
@@ -193,17 +188,11 @@ func parseHappInbound(raw json.RawMessage) (happInboundSpec, error) {
 	if err := json.Unmarshal(raw, &doc); err != nil || doc == nil {
 		return happInboundSpec{}, errors.New("inbound is not an object")
 	}
-	spec := happInboundSpec{
-		Settings:       doc["settings"],
-		StreamSettings: doc["streamSettings"],
-		Sniffing:       doc["sniffing"],
-	}
+	spec := happInboundSpec{Sniffing: doc["sniffing"]}
 	_ = json.Unmarshal(doc["tag"], &spec.Tag)
 	_ = json.Unmarshal(doc["protocol"], &spec.Protocol)
-	_ = json.Unmarshal(doc["listen"], &spec.Listen)
 	spec.Tag = strings.TrimSpace(spec.Tag)
 	spec.Protocol = strings.TrimSpace(spec.Protocol)
-	spec.Listen = strings.TrimSpace(spec.Listen)
 	if spec.Protocol == "" {
 		return happInboundSpec{}, errors.New("inbound has no protocol")
 	}
@@ -277,36 +266,314 @@ func happJSONPort(raw json.RawMessage) (int, error) {
 	return port, nil
 }
 
-// happPanelProtocol maps a profile inbound protocol onto a panel inbound
-// protocol. Xray's "socks" has no panel protocol of its own: the panel's "mixed"
-// inbound is the same server with HTTP added.
-func happPanelProtocol(protocol string) (model.Protocol, bool) {
-	switch strings.ToLower(strings.TrimSpace(protocol)) {
-	case "socks":
-		return model.Mixed, true
-	case "mixed":
-		return model.Mixed, true
-	case "http":
-		return model.HTTP, true
-	case "vless":
-		return model.VLESS, true
-	case "vmess":
-		return model.VMESS, true
-	case "trojan":
-		return model.Trojan, true
-	case "shadowsocks", "ss":
-		return model.Shadowsocks, true
-	case "hysteria", "hysteria2", "hy2":
-		return model.Hysteria, true
-	case "wireguard", "wg":
-		return model.WireGuard, true
-	case "masque":
-		return model.MASQUE, true
-	case "tuic":
-		return model.TUIC, true
-	default:
-		return "", false
+// happNodeProtocols are the outbound protocols that name a real proxy node; the
+// panel inbound is built from the first one of these.
+var happNodeProtocols = map[string]bool{
+	"vless": true, "vmess": true, "trojan": true, "shadowsocks": true, "ss": true,
+	"hysteria": true, "hysteria2": true, "hy2": true, "wireguard": true, "wg": true,
+	"masque": true, "tuic": true,
+}
+
+// happNodeView is the proxy node a profile's inbound mirrors: its address and
+// the client-side stream settings translated into server-side ones.
+type happNodeView struct {
+	Stream  map[string]any
+	Address string
+	Port    int
+	Tag     string
+}
+
+// happPrimaryNode picks the node that names the profile in the Happ client: the
+// tag "proxy" when the provider used it, otherwise the first proxy outbound.
+func happPrimaryNode(profile *happProfileConfig) *happNodeView {
+	var fallback *happNodeView
+	for _, spec := range profile.Outbounds {
+		protocol := strings.ToLower(strings.TrimSpace(spec.Protocol))
+		if !happNodeProtocols[protocol] {
+			continue
+		}
+		var doc struct {
+			Settings map[string]any `json:"settings"`
+			Stream   map[string]any `json:"streamSettings"`
+		}
+		if err := json.Unmarshal(spec.Raw, &doc); err != nil {
+			continue
+		}
+		view := &happNodeView{Stream: doc.Stream, Tag: spec.Tag}
+		view.Address, view.Port = happNodeEndpoint(doc.Settings)
+		if view.Stream == nil {
+			view.Stream = map[string]any{}
+		}
+		if spec.Tag == "proxy" {
+			return view
+		}
+		if fallback == nil {
+			fallback = view
+		}
 	}
+	return fallback
+}
+
+func happNodeEndpoint(settings map[string]any) (string, int) {
+	if vnext, ok := settings["vnext"].([]any); ok && len(vnext) > 0 {
+		if first, ok := vnext[0].(map[string]any); ok {
+			return happString(first["address"]), happInt(first["port"])
+		}
+	}
+	// hysteria/masque carry address+port directly; wireguard nests peers.
+	if address := happString(settings["address"]); address != "" {
+		return address, happInt(settings["port"])
+	}
+	if peers, ok := settings["peers"].([]any); ok && len(peers) > 0 {
+		if first, ok := peers[0].(map[string]any); ok {
+			host, port := splitHappEndpoint(happString(first["endpoint"]))
+			return host, port
+		}
+	}
+	return "", 0
+}
+
+// happInboundStream translates the node's client stream settings into the
+// server-side settings of the panel inbound. Client-only values (xmux, extra,
+// publicKey) are dropped; keys and the certificate are added at apply time.
+func happInboundStream(profile *happProfileConfig, opts happPlanOptions) (string, string) {
+	node := happPrimaryNode(profile)
+	stream := map[string]any{}
+	if node == nil {
+		stream["network"] = "tcp"
+		stream["security"] = "none"
+		encoded := happMarshalAny(stream)
+		return string(encoded), "no proxy node in the profile, plain vless tcp"
+	}
+	source := node.Stream
+	network := strings.ToLower(happString(source["network"]))
+	reason := ""
+	switch network {
+	case "", "tcp":
+		network = "tcp"
+		if header, ok := source["header"]; ok {
+			stream["tcpSettings"] = map[string]any{"header": header}
+		}
+	case "raw":
+		// The panel still writes the tcp transport; raw settings do not carry over.
+		network = "tcp"
+	case "ws":
+		stream["wsSettings"] = happTransportSettings(source["wsSettings"], false)
+	case "httpupgrade":
+		stream["httpupgradeSettings"] = happTransportSettings(source["httpupgradeSettings"], false)
+	case "xhttp":
+		stream["xhttpSettings"] = happTransportSettings(source["xhttpSettings"], true)
+	case "grpc":
+		settings := map[string]any{}
+		if src, ok := source["grpcSettings"].(map[string]any); ok {
+			if service := happString(src["serviceName"]); service != "" {
+				settings["serviceName"] = service
+			}
+		}
+		if _, ok := settings["serviceName"]; !ok {
+			reason = "the node's gRPC service name is empty, inbound uses tcp"
+			network = "tcp"
+			break
+		}
+		stream["grpcSettings"] = settings
+	default:
+		reason = fmt.Sprintf("%s transport is client-only, inbound uses tcp", network)
+		network = "tcp"
+	}
+	stream["network"] = network
+
+	serverName := happNodeServerName(node)
+	fingerprint := happNodeFingerprint(source)
+	security := strings.ToLower(happString(source["security"]))
+	switch security {
+	case "reality":
+		stream["security"] = "reality"
+		stream["realitySettings"] = map[string]any{
+			"show":         false,
+			"xver":         0,
+			"target":       serverName + ":443",
+			"serverNames":  []any{serverName},
+			"privateKey":   "",
+			"minClientVer": "",
+			"maxClientVer": "",
+			"maxTimediff":  0,
+			"shortIds":     []any{},
+			"mldsa65Seed":  "",
+			"settings": map[string]any{
+				"publicKey":     "",
+				"fingerprint":   fingerprint,
+				"serverName":    serverName,
+				"spiderX":       "/",
+				"mldsa65Verify": "",
+			},
+		}
+	case "tls":
+		if opts.TLSCertFile == "" || opts.TLSKeyFile == "" {
+			stream["security"] = "none"
+			reason = "the panel has no default certificate, inbound created without TLS"
+			break
+		}
+		stream["security"] = "tls"
+		tlsSettings := map[string]any{
+			"serverName":              serverName,
+			"minVersion":              "1.2",
+			"maxVersion":              "1.3",
+			"cipherSuites":            "",
+			"rejectUnknownSni":        false,
+			"disableSystemRoot":       false,
+			"enableSessionResumption": false,
+			"certificates": []any{map[string]any{
+				"certificateFile": opts.TLSCertFile,
+				"keyFile":         opts.TLSKeyFile,
+				"oneTimeLoading":  false,
+				"usage":           "encipherment",
+				"buildChain":      false,
+			}},
+			"echServerKeys": "",
+			"settings": map[string]any{
+				"fingerprint":   fingerprint,
+				"echConfigList": "",
+			},
+		}
+		if alpn := happStringSlice(source["tlsSettings"], "alpn"); len(alpn) > 0 {
+			tlsSettings["alpn"] = alpn
+		}
+		stream["tlsSettings"] = tlsSettings
+	default:
+		stream["security"] = "none"
+	}
+	encoded := happMarshalAny(stream)
+	return string(encoded), reason
+}
+
+// happTransportSettings keeps only the keys the server side reads, so a
+// client-only "extra"/"xmux" block cannot leak into the inbound config.
+func happTransportSettings(raw any, xhttp bool) map[string]any {
+	source, _ := raw.(map[string]any)
+	settings := map[string]any{}
+	for _, key := range []string{"path", "host"} {
+		if value := happString(source[key]); value != "" {
+			settings[key] = value
+		}
+	}
+	if xhttp {
+		if _, ok := settings["path"]; !ok {
+			settings["path"] = "/"
+		}
+		if value, ok := source["xPaddingBytes"]; ok {
+			settings["xPaddingBytes"] = value
+		}
+	}
+	if headers, ok := source["headers"]; ok {
+		settings["headers"] = headers
+	}
+	return settings
+}
+
+func happNodeServerName(node *happNodeView) string {
+	for _, key := range []string{"realitySettings", "tlsSettings"} {
+		if block, ok := node.Stream[key].(map[string]any); ok {
+			if name := happString(block["serverName"]); name != "" {
+				return name
+			}
+			if name := happFirstString(block["serverNames"]); name != "" {
+				return name
+			}
+		}
+	}
+	for _, key := range []string{"xhttpSettings", "wsSettings", "httpupgradeSettings", "grpcSettings"} {
+		if block, ok := node.Stream[key].(map[string]any); ok {
+			for _, field := range []string{"host", "authority"} {
+				if name := happString(block[field]); name != "" {
+					return name
+				}
+			}
+		}
+	}
+	return node.Address
+}
+
+func happNodeFingerprint(stream map[string]any) string {
+	for _, key := range []string{"realitySettings", "tlsSettings"} {
+		if block, ok := stream[key].(map[string]any); ok {
+			if fingerprint := happString(block["fingerprint"]); fingerprint != "" {
+				return fingerprint
+			}
+		}
+	}
+	return "chrome"
+}
+
+// happVlessInboundSettings is a vless server inbound with no clients yet: the
+// admin attaches clients from the panel, each one becomes a share link. The
+// panel strips an empty "fallbacks", so it is omitted here to stay idempotent.
+func happVlessInboundSettings() string {
+	return `{"clients":[],"decryption":"none","encryption":"none"}`
+}
+
+// happInboundSniffing inherits the profile's inbound sniffing, which is what the
+// provider's client config uses to route by domain.
+func happInboundSniffing(profile *happProfileConfig) string {
+	for _, spec := range profile.Inbounds {
+		if text := happJSONText(spec.Sniffing); text != "" {
+			return text
+		}
+	}
+	return ""
+}
+
+func happInboundPort(profile *happProfileConfig) int {
+	for _, spec := range profile.Inbounds {
+		if spec.Port > 0 {
+			return spec.Port
+		}
+	}
+	return 443
+}
+
+func happString(value any) string {
+	text, _ := value.(string)
+	return strings.TrimSpace(text)
+}
+
+func happInt(value any) int {
+	switch number := value.(type) {
+	case float64:
+		return int(number)
+	case int:
+		return number
+	case int64:
+		return int(number)
+	}
+	return 0
+}
+
+func happStringSlice(raw any, key string) []any {
+	block, _ := raw.(map[string]any)
+	values, _ := block[key].([]any)
+	return values
+}
+
+func happFirstString(raw any) string {
+	values, _ := raw.([]any)
+	for _, value := range values {
+		if text := happString(value); text != "" {
+			return text
+		}
+	}
+	return ""
+}
+
+func splitHappEndpoint(endpoint string) (string, int) {
+	host, portText, found := strings.Cut(endpoint, ":")
+	if !found {
+		return endpoint, 0
+	}
+	port, err := strconv.Atoi(portText)
+	if err != nil {
+		return host, 0
+	}
+	return host, port
 }
 
 // happSupportedOutboundProtocol is the set of protocols the panel's Xray
@@ -321,9 +588,15 @@ func happSupportedOutboundProtocol(protocol string) bool {
 	}
 }
 
+// happPlanOptions carries panel material the plan itself cannot read.
+type happPlanOptions struct {
+	TLSCertFile string
+	TLSKeyFile  string
+}
+
 // buildHappPlan namespaces every selected profile and rewrites the references
 // inside it, so profiles that share tags (proxy, AUTO, DIRECT) can coexist.
-func buildHappPlan(profiles []*happProfileConfig) (*happPlan, error) {
+func buildHappPlan(profiles []*happProfileConfig, opts happPlanOptions) (*happPlan, error) {
 	if len(profiles) == 0 {
 		return nil, errors.New("no Happ profiles selected")
 	}
@@ -338,40 +611,31 @@ func buildHappPlan(profiles []*happProfileConfig) (*happPlan, error) {
 	for _, profile := range profiles {
 		prefix := happProfilePrefix(profile.Remarks, usedPrefixes)
 		warn := plan.warn
-
-		inboundTags := make(map[string]string, len(profile.Inbounds))
 		outboundTags := make(map[string]string, len(profile.Outbounds))
 		balancerTags := make(map[string]string, len(profile.Balancers))
 
+		// One client-capable inbound per profile: the panel attaches clients to
+		// it and every link it produces is shaped like the provider's node.
+		inboundTag := happInboundTag(profile.Remarks, seenInbounds)
+		inboundTags := make(map[string]string, len(profile.Inbounds))
 		for _, spec := range profile.Inbounds {
-			protocol, ok := happPanelProtocol(spec.Protocol)
-			if !ok {
-				warn("%s: inbound %q has no panel protocol, skipped", profile.Remarks, spec.Protocol)
-				continue
+			if spec.Tag != "" {
+				inboundTags[spec.Tag] = inboundTag
 			}
-			sourceTag := spec.Tag
-			if sourceTag == "" {
-				sourceTag = strings.ToLower(spec.Protocol) + "-" + strconv.Itoa(spec.Port)
-			}
-			tag := prefix + sourceTag
-			if seenInbounds[tag] {
-				warn("%s: inbound %q repeats an earlier profile, skipped", profile.Remarks, sourceTag)
-				continue
-			}
-			seenInbounds[tag] = true
-			inboundTags[sourceTag] = tag
-			plan.Inbounds = append(plan.Inbounds, happPlannedInbound{
-				Tag:        tag,
-				Remark:     tag,
-				Protocol:   protocol,
-				Listen:     spec.Listen,
-				Port:       spec.Port,
-				Settings:   happInboundSettings(protocol, spec.Settings),
-				Sniffing:   happJSONText(spec.Sniffing),
-				SourceTag:  sourceTag,
-				SourcePort: spec.Port,
-			})
 		}
+		stream, streamNote := happInboundStream(profile, opts)
+		if streamNote != "" {
+			warn("%s: %s", profile.Remarks, streamNote)
+		}
+		plan.Inbounds = append(plan.Inbounds, happPlannedInbound{
+			Tag:            inboundTag,
+			Remark:         inboundTag,
+			Protocol:       model.VLESS,
+			Port:           happInboundPort(profile),
+			Settings:       happVlessInboundSettings(),
+			Sniffing:       happInboundSniffing(profile),
+			StreamSettings: stream,
+		})
 
 		for _, spec := range profile.Outbounds {
 			if !happSupportedOutboundProtocol(spec.Protocol) {
@@ -379,7 +643,7 @@ func buildHappPlan(profiles []*happProfileConfig) (*happPlan, error) {
 				continue
 			}
 			tag := prefix + spec.Tag
-			raw, reason := happRewriteOutbound(spec, tag, prefix, inboundTags)
+			raw, reason := happRewriteOutbound(spec, tag)
 			if reason != "" {
 				warn("%s: outbound %q skipped: %s", profile.Remarks, spec.Tag, reason)
 				continue
@@ -414,9 +678,8 @@ func buildHappPlan(profiles []*happProfileConfig) (*happPlan, error) {
 			}
 		}
 
-		profileInboundTags := happSortedValues(inboundTags)
 		for _, rule := range profile.Rules {
-			ruleCopy, reason := happRewriteRule(rule, prefix, inboundTags, outboundTags, balancerTags, profileInboundTags)
+			ruleCopy, reason := happRewriteRule(rule, prefix, inboundTags, outboundTags, balancerTags, []string{inboundTag})
 			if reason != "" {
 				warn("%s: routing rule skipped: %s", profile.Remarks, reason)
 				continue
@@ -465,22 +728,27 @@ func happProfilePrefix(remarks string, used map[string]bool) string {
 	return prefix
 }
 
-func happRewriteOutbound(spec happOutboundSpec, tag, prefix string, inboundTags map[string]string) (json.RawMessage, string) {
+// happInboundTag names the profile's inbound exactly as the Happ client shows
+// it, with a suffix only when two profiles of one feed share a remark.
+func happInboundTag(remarks string, used map[string]bool) string {
+	base := strings.TrimSpace(remarks)
+	tag := base
+	for i := 2; used[tag]; i++ {
+		tag = base + " #" + strconv.Itoa(i)
+	}
+	used[tag] = true
+	return tag
+}
+
+// happRewriteOutbound renames an outbound into the profile's namespace. A
+// loopback belongs to the client's own routing and never reaches the panel.
+func happRewriteOutbound(spec happOutboundSpec, tag string) (json.RawMessage, string) {
+	if strings.EqualFold(spec.Protocol, "loopback") {
+		return nil, "loopback is client-only"
+	}
 	var outbound map[string]any
 	if err := json.Unmarshal(spec.Raw, &outbound); err != nil || outbound == nil {
 		return nil, "outbound is not an object"
-	}
-	if strings.EqualFold(spec.Protocol, "loopback") {
-		settings, _ := outbound["settings"].(map[string]any)
-		if settings == nil {
-			return nil, "loopback has no settings object"
-		}
-		source, _ := settings["inboundTag"].(string)
-		mapped, ok := inboundTags[source]
-		if !ok {
-			return nil, "loopback targets an inbound the profile does not define"
-		}
-		settings["inboundTag"] = mapped
 	}
 	outbound["tag"] = tag
 	raw, err := json.Marshal(outbound)
@@ -584,38 +852,6 @@ func happRewriteRule(rule map[string]any, prefix string, inboundTags, outboundTa
 	return copyRule, ""
 }
 
-func happInboundSettings(protocol model.Protocol, raw json.RawMessage) string {
-	if text := happJSONText(raw); text != "" {
-		var settings map[string]any
-		if err := json.Unmarshal(raw, &settings); err == nil && settings != nil {
-			if _, ok := settings["clients"]; !ok && happProtocolNeedsClients(protocol) {
-				settings["clients"] = []any{}
-			}
-			if encoded, err := json.MarshalIndent(settings, "", "  "); err == nil {
-				return string(encoded)
-			}
-		}
-		return text
-	}
-	switch protocol {
-	case model.HTTP:
-		return `{"allowTransparent":false}`
-	case model.Mixed:
-		return `{"auth":"noauth","udp":true}`
-	default:
-		return "{}"
-	}
-}
-
-func happProtocolNeedsClients(protocol model.Protocol) bool {
-	switch protocol {
-	case model.VLESS, model.VMESS, model.Trojan, model.Shadowsocks:
-		return true
-	default:
-		return false
-	}
-}
-
 // happObservatoryWithSubjects keeps the first profile's monitor settings and
 // replaces subjectSelector with the namespaced union: the original entries name
 // provider tags that no longer exist under those names.
@@ -705,15 +941,6 @@ func happAnyOutboundHasPrefix(outboundTags map[string]string, selector string) b
 		}
 	}
 	return false
-}
-
-func happSortedValues(values map[string]string) []string {
-	out := make([]string, 0, len(values))
-	for _, value := range values {
-		out = append(out, value)
-	}
-	sort.Strings(out)
-	return out
 }
 
 func happJSONText(raw json.RawMessage) string {

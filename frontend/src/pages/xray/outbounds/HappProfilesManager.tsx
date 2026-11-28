@@ -492,7 +492,7 @@ export default function HappProfilesManager({
             type="info"
             showIcon
             message="Import complete Xray profiles"
-            description="Enter the provider URL and, when required, the same User-Agent and X-HWID that the Happ client sends. Preview profiles downloads the provider JSON and lists available profiles; it does not save the source. Select profiles, then click Save subscription: the selected profiles are applied to the panel immediately — their outbounds, balancers, routing rules, DNS and observatory keep the profile name as a prefix, and their listeners are created as inbounds — and every later refresh updates those entities by name, deleting only what the provider itself dropped. Use Preview plan to inspect the mapping before it is written."
+            description="Enter the provider URL and, when required, the same User-Agent and X-HWID that the Happ client sends. Preview profiles downloads the provider JSON and lists available profiles; it does not save the source. Select profiles, then click Save subscription: the selected profiles are applied to the panel immediately — their outbounds, balancers, routing rules, DNS and observatory keep the profile name as a prefix, and every selected profile also becomes one vless inbound named after the profile, carrying the node's transport and security, so clients can be attached to it. Every later refresh updates those entities by name and deletes only what the provider itself dropped. Use Preview plan to inspect the mapping before it is written."
           />
 
           <Form layout="vertical" size="small">

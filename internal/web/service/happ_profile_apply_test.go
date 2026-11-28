@@ -2,6 +2,7 @@ package service
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -217,7 +218,7 @@ func TestHappApplyMaterialisesTheFeed(t *testing.T) {
 		t.Fatalf("first rule = %v, want the panel api rule to stay first", rules[0])
 	}
 	scoped := readInboundTags(rules[1]["inboundTag"])
-	if len(scoped) != 1 || scoped[0] != "Alpha · socks" {
+	if len(scoped) != 1 || scoped[0] != "Alpha" {
 		t.Fatalf("imported rule scope = %v, want [Alpha · socks]", scoped)
 	}
 
@@ -238,9 +239,12 @@ func TestHappApplyMaterialisesTheFeed(t *testing.T) {
 	ports := map[int]string{}
 	for _, inbound := range inbounds {
 		switch inbound.Tag {
-		case "Alpha · socks", "Beta · socks":
-			if inbound.Protocol != model.Mixed {
-				t.Fatalf("%s protocol = %q, want mixed", inbound.Tag, inbound.Protocol)
+		case "Alpha", "Beta":
+			if inbound.Protocol != model.VLESS {
+				t.Fatalf("%s protocol = %q, want a client-capable vless inbound", inbound.Tag, inbound.Protocol)
+			}
+			if strings.Contains(inbound.Settings, `"clients":[]`) == false {
+				t.Fatalf("%s settings = %s, want an empty client list", inbound.Tag, inbound.Settings)
 			}
 			if other, taken := ports[inbound.Port]; taken {
 				t.Fatalf("%s and %s share port %d", inbound.Tag, other, inbound.Port)
@@ -249,7 +253,7 @@ func TestHappApplyMaterialisesTheFeed(t *testing.T) {
 		}
 	}
 	if len(ports) != 2 {
-		t.Fatalf("inbound tags = %v, want both profile inbounds", happInboundTags(t))
+		t.Fatalf("inbound tags = %v, want one inbound per profile", happInboundTags(t))
 	}
 
 	second, err := svc.Apply(sourceID)
@@ -334,7 +338,7 @@ func TestHappDeleteRemovesOnlyOwnedEntities(t *testing.T) {
 		t.Fatalf("balancers survived the delete: %v", balancers)
 	}
 	inboundTags := happInboundTags(t)
-	if containsString(inboundTags, "Alpha · socks") {
+	if containsString(inboundTags, "Alpha") {
 		t.Fatalf("owned inbound survived the delete: %v", inboundTags)
 	}
 	if !containsString(inboundTags, "manual-in") {
@@ -411,7 +415,7 @@ func TestHappApplyOwnsInboundsForThePanelAccount(t *testing.T) {
 		for _, inbound := range visible {
 			tags = append(tags, inbound.Tag)
 		}
-		if !containsString(tags, "Alpha · socks") {
+		if !containsString(tags, "Alpha") {
 			t.Fatalf("%s(%d) = %v, want the imported profile inbound", name, owner, tags)
 		}
 	}
@@ -425,11 +429,12 @@ func TestHappApplyClaimsOwnerlessInbounds(t *testing.T) {
 	sourceID := seedHappSource(t, []json.RawMessage{alpha}, happProfileIDs(t, alpha))
 
 	orphan := &model.Inbound{
-		UserId: 0, Remark: "Alpha" + happProfileTagSeparator + "socks", Enable: true,
-		Listen: "127.0.0.1", Port: 10999, Protocol: model.Mixed,
-		Settings: `{"auth":"noauth","udp":true}`,
-		Sniffing: `{"enabled":true,"routeOnly":true,"destOverride":["http","tls"]}`,
-		Tag:      "Alpha" + happProfileTagSeparator + "socks",
+		UserId: 0, Remark: "Alpha", Enable: true,
+		Listen: "", Port: 10999, Protocol: model.VLESS,
+		Settings:       `{"clients":[],"decryption":"none","encryption":"none","fallbacks":[]}`,
+		Sniffing:       `{"enabled":true,"routeOnly":true,"destOverride":["http","tls"]}`,
+		StreamSettings: `{"network":"tcp","security":"none"}`,
+		Tag:            "Alpha",
 	}
 	created, _, err := (&InboundService{}).AddInbound(orphan)
 	if err != nil {
@@ -453,6 +458,90 @@ func TestHappApplyClaimsOwnerlessInbounds(t *testing.T) {
 	if claimed.Port != 10999 {
 		t.Fatalf("claim changed the visible port to %d", claimed.Port)
 	}
+}
+
+// The profile's node shapes the panel inbound: the same transport and SNI the
+// Happ client would see, but the panel mints its own REALITY keys and keeps
+// them across refreshes so links stay valid.
+func TestHappApplyMirrorsNodeStreamIntoTheInbound(t *testing.T) {
+	seedHappApplyTest(t)
+	profile := happRealityProfileJSON("Reality")
+	sourceID := seedHappSource(t, []json.RawMessage{profile}, happProfileIDs(t, profile))
+	svc := &HappProfileSubscriptionService{}
+	if _, err := svc.Apply(sourceID); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+
+	var inbound model.Inbound
+	if err := databaseGetFirstInbound("Reality", &inbound); err != nil {
+		t.Fatalf("load inbound: %v", err)
+	}
+	if inbound.Protocol != model.VLESS {
+		t.Fatalf("protocol = %q, want vless", inbound.Protocol)
+	}
+	var stream map[string]any
+	if err := json.Unmarshal([]byte(inbound.StreamSettings), &stream); err != nil {
+		t.Fatalf("stream settings: %v", err)
+	}
+	if stream["network"] != "xhttp" || stream["security"] != "reality" {
+		t.Fatalf("stream = %v/%v, want the node's xhttp/reality", stream["network"], stream["security"])
+	}
+	reality, _ := stream["realitySettings"].(map[string]any)
+	if reality == nil {
+		t.Fatalf("stream has no realitySettings: %v", stream)
+	}
+	privateKey := happString(reality["privateKey"])
+	if privateKey == "" {
+		t.Fatal("reality inbound has no server private key")
+	}
+	if got := fmt.Sprint(reality["serverNames"]); !strings.Contains(got, "www.example.com") {
+		t.Fatalf("serverNames = %s, want the node's server name", got)
+	}
+	if got := happString(reality["target"]); got != "www.example.com:443" {
+		t.Fatalf("target = %q, want www.example.com:443", got)
+	}
+	settings, _ := reality["settings"].(map[string]any)
+	publicKey := happString(settings["publicKey"])
+	if publicKey == "" || publicKey == "Tx5yj1bRcOPHkdvT2pIAQ2zh0gQ8m4OPdnzqXJxxV3o" {
+		t.Fatalf("publicKey = %q, want a fresh panel key, not the provider's", publicKey)
+	}
+	shortIDs := fmt.Sprint(reality["shortIds"])
+
+	second, err := svc.Apply(sourceID)
+	if err != nil {
+		t.Fatalf("second Apply: %v", err)
+	}
+	if second.Changed {
+		t.Fatalf("second apply reported changes %+v; regenerated keys would break every link", second)
+	}
+	var reloaded model.Inbound
+	if err := databaseGetFirstInbound("Reality", &reloaded); err != nil {
+		t.Fatalf("reload inbound: %v", err)
+	}
+	var reloadedStream map[string]any
+	if err := json.Unmarshal([]byte(reloaded.StreamSettings), &reloadedStream); err != nil {
+		t.Fatalf("reload stream: %v", err)
+	}
+	reloadedReality, _ := reloadedStream["realitySettings"].(map[string]any)
+	if got := happString(reloadedReality["privateKey"]); got != privateKey {
+		t.Fatalf("REALITY private key changed across refresh: %q -> %q", privateKey, got)
+	}
+	if got := fmt.Sprint(reloadedReality["shortIds"]); got != shortIDs {
+		t.Fatalf("REALITY shortIds changed across refresh: %s -> %s", shortIDs, got)
+	}
+}
+
+func happRealityProfileJSON(remarks string) json.RawMessage {
+	return json.RawMessage(`{
+		"remarks":"` + remarks + `",
+		"inbounds":[{"tag":"socks","port":10808,"listen":"127.0.0.1","protocol":"socks","settings":{"auth":"noauth","udp":true},"sniffing":{"enabled":true,"routeOnly":true,"destOverride":["http","tls"]}}],
+		"outbounds":[
+			{"tag":"proxy","protocol":"vless","settings":{"vnext":[{"address":"node.example.com","port":443,"users":[{"id":"11111111-1111-4111-8111-111111111111","encryption":"none","flow":""}]}]},"streamSettings":{"network":"xhttp","xhttpSettings":{"mode":"auto","host":"","path":"/media","extra":{"mode":"packet-up","xmux":{"maxConcurrency":"16-32"}}},"security":"reality","realitySettings":{"serverName":"www.example.com","publicKey":"Tx5yj1bRcOPHkdvT2pIAQ2zh0gQ8m4OPdnzqXJxxV3o","shortId":"0123456789abcdef","fingerprint":"chrome"}}},
+			{"tag":"DIRECT","protocol":"freedom","settings":{}},
+			{"tag":"BLOCK","protocol":"blackhole"}
+		],
+		"routing":{"balancers":[{"tag":"AUTO","selector":["proxy"],"fallbackTag":"DIRECT"}],"rules":[{"network":"tcp,udp","balancerTag":"AUTO"}]}
+	}`)
 }
 
 func happProfileIDs(t *testing.T, profiles ...json.RawMessage) []string {

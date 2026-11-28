@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 )
 
 func loadHappProfileFixture(t *testing.T, name string) json.RawMessage {
@@ -64,7 +66,10 @@ func TestBuildHappPlanNamespacesRealProfile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parseHappProfile: %v", err)
 	}
-	plan, err := buildHappPlan([]*happProfileConfig{profile})
+	plan, err := buildHappPlan([]*happProfileConfig{profile}, happPlanOptions{
+		TLSCertFile: "/etc/x-ui/cert.pem",
+		TLSKeyFile:  "/etc/x-ui/key.pem",
+	})
 	if err != nil {
 		t.Fatalf("buildHappPlan: %v", err)
 	}
@@ -83,14 +88,32 @@ func TestBuildHappPlanNamespacesRealProfile(t *testing.T) {
 			t.Fatalf("loopback outbound %q was imported; it points at an inbound the profile does not define", entity.Tag)
 		}
 	}
-	if got, want := len(plan.Inbounds), 2; got != want {
-		t.Fatalf("planned inbounds = %d, want %d", got, want)
+	if got, want := len(plan.Inbounds), 1; got != want {
+		t.Fatalf("planned inbounds = %d, want %d (one client-capable inbound per profile)", got, want)
 	}
-	if plan.Inbounds[0].Protocol != "mixed" {
-		t.Fatalf("socks inbound mapped to %q, want mixed", plan.Inbounds[0].Protocol)
+	inbound := plan.Inbounds[0]
+	if inbound.Tag != profile.Remarks || inbound.Remark != profile.Remarks {
+		t.Fatalf("inbound tag/remark = %q/%q, want the profile name %q", inbound.Tag, inbound.Remark, profile.Remarks)
 	}
-	if plan.Inbounds[1].Protocol != "http" {
-		t.Fatalf("http inbound mapped to %q, want http", plan.Inbounds[1].Protocol)
+	if inbound.Protocol != model.VLESS {
+		t.Fatalf("inbound protocol = %q, want vless", inbound.Protocol)
+	}
+	var stream map[string]any
+	if err := json.Unmarshal([]byte(inbound.StreamSettings), &stream); err != nil {
+		t.Fatalf("inbound stream settings: %v", err)
+	}
+	if stream["network"] != "xhttp" {
+		t.Fatalf("inbound network = %v, want the node's xhttp transport", stream["network"])
+	}
+	if stream["security"] != "tls" {
+		t.Fatalf("inbound security = %v, want tls", stream["security"])
+	}
+	tlsSettings, _ := stream["tlsSettings"].(map[string]any)
+	if tlsSettings == nil || tlsSettings["serverName"] == "" {
+		t.Fatalf("inbound tlsSettings = %v, want the node's server name", stream["tlsSettings"])
+	}
+	if certificates, _ := tlsSettings["certificates"].([]any); len(certificates) != 1 {
+		t.Fatalf("inbound certificates = %v, want the panel default certificate", tlsSettings["certificates"])
 	}
 
 	inboundTags := map[string]bool{}
@@ -176,7 +199,7 @@ func TestBuildHappPlanKeepsSharedTagsApart(t *testing.T) {
 		}
 	}`)
 
-	plan, err := buildHappPlan([]*happProfileConfig{alpha, beta})
+	plan, err := buildHappPlan([]*happProfileConfig{alpha, beta}, happPlanOptions{})
 	if err != nil {
 		t.Fatalf("buildHappPlan: %v", err)
 	}
@@ -195,11 +218,17 @@ func TestBuildHappPlanKeepsSharedTagsApart(t *testing.T) {
 	if len(plan.Rules) != 2 {
 		t.Fatalf("rules = %d, want 2", len(plan.Rules))
 	}
+	if got, want := len(plan.Inbounds), 2; got != want {
+		t.Fatalf("inbounds = %d, want one per profile (%d)", got, want)
+	}
+	if plan.Inbounds[0].Tag != "Alpha" || plan.Inbounds[1].Tag != "Beta" {
+		t.Fatalf("inbound tags = %q/%q, want the profile names", plan.Inbounds[0].Tag, plan.Inbounds[1].Tag)
+	}
 	for i, profile := range []string{"Alpha", "Beta"} {
 		rule := plan.Rules[i].Rule
 		scoped := readInboundTags(rule["inboundTag"])
-		if len(scoped) != 1 || scoped[0] != profile+happProfileTagSeparator+"socks" {
-			t.Fatalf("%s rule scope = %v", profile, scoped)
+		if len(scoped) != 1 || scoped[0] != profile {
+			t.Fatalf("%s rule scope = %v, want [%s]", profile, scoped, profile)
 		}
 		if got, want := rule["balancerTag"], profile+happProfileTagSeparator+"AUTO"; got != want {
 			t.Fatalf("%s rule balancerTag = %v, want %v", profile, got, want)
@@ -234,7 +263,7 @@ func TestBuildHappPlanScalesToEveryProfileOfTheFeed(t *testing.T) {
 		profiles = append(profiles, profile)
 	}
 
-	plan, err := buildHappPlan(profiles)
+	plan, err := buildHappPlan(profiles, happPlanOptions{TLSCertFile: "/cert.pem", TLSKeyFile: "/key.pem"})
 	if err != nil {
 		t.Fatalf("buildHappPlan: %v", err)
 	}
@@ -247,8 +276,15 @@ func TestBuildHappPlanScalesToEveryProfileOfTheFeed(t *testing.T) {
 	if got, want := len(plan.Rules), 288; got != want {
 		t.Fatalf("rules = %d, want %d", got, want)
 	}
-	if got, want := len(plan.Inbounds), 48; got != want {
-		t.Fatalf("inbounds = %d, want %d", got, want)
+	if got, want := len(plan.Inbounds), 24; got != want {
+		t.Fatalf("inbounds = %d, want one per profile (%d)", got, want)
+	}
+	seenInbounds := make(map[string]bool, len(plan.Inbounds))
+	for _, entity := range plan.Inbounds {
+		if seenInbounds[entity.Tag] {
+			t.Fatalf("duplicate inbound tag %q", entity.Tag)
+		}
+		seenInbounds[entity.Tag] = true
 	}
 	seen := make(map[string]bool, len(plan.Outbounds))
 	for _, entity := range plan.Outbounds {
@@ -269,7 +305,7 @@ func TestHappPlanPassesPanelTemplateValidation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parseHappProfile: %v", err)
 	}
-	plan, err := buildHappPlan([]*happProfileConfig{profile})
+	plan, err := buildHappPlan([]*happProfileConfig{profile}, happPlanOptions{})
 	if err != nil {
 		t.Fatalf("buildHappPlan: %v", err)
 	}
