@@ -10,6 +10,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/websocket"
 )
 
 // HappApplyResult reports what one apply changed in the panel.
@@ -225,6 +226,8 @@ func (s *HappProfileSubscriptionService) applyLocked(row *model.HappProfileSubsc
 		logger.Infof("Happ profile source %d applied: %d outbounds, %d balancers, %d rules, %d inbounds (%d removed)",
 			row.Id, result.Outbounds, result.Balancers, result.Rules, result.Inbounds, result.Deleted)
 		(&XrayService{}).SetToNeedRestart()
+		websocket.BroadcastInvalidate(websocket.MessageTypeOutbounds)
+		websocket.BroadcastInvalidate(websocket.MessageTypeInbounds)
 	}
 	return result, nil
 }
@@ -266,6 +269,8 @@ func (s *HappProfileSubscriptionService) unapplyLocked(row *model.HappProfileSub
 	}
 	if deleted > 0 {
 		(&XrayService{}).SetToNeedRestart()
+		websocket.BroadcastInvalidate(websocket.MessageTypeOutbounds)
+		websocket.BroadcastInvalidate(websocket.MessageTypeInbounds)
 	}
 	return deleted, nil
 }
@@ -530,6 +535,16 @@ func deepCopyJSONValue(value map[string]any) map[string]any {
 	return copyValue
 }
 
+// happOwnerUserId is the panel account that owns imported inbounds: the
+// Inbounds page lists only rows carrying the signed-in account's id.
+func happOwnerUserId() int {
+	var user model.User
+	if err := database.GetDB().Model(model.User{}).Order("id asc").First(&user).Error; err == nil && user.Id > 0 {
+		return user.Id
+	}
+	return 1
+}
+
 // happInboundSyncResult reports what the inbound half of an apply changed.
 type happInboundSyncResult struct {
 	Applied int
@@ -554,6 +569,7 @@ func (s *HappProfileSubscriptionService) applyPlanInbounds(plan *happPlan, state
 	}
 	owned := happStringSet(state.Inbounds)
 	planned := make(map[string]bool, len(plan.Inbounds))
+	owner := happOwnerUserId()
 
 	for _, entity := range plan.Inbounds {
 		planned[entity.Tag] = true
@@ -566,6 +582,20 @@ func (s *HappProfileSubscriptionService) applyPlanInbounds(plan *happPlan, state
 					continue
 				}
 				plan.warn("inbound %q was adopted after an interrupted apply", entity.Tag)
+			}
+			if inbound.UserId != owner {
+				// Inbounds are listed per panel account; an ownerless row is
+				// invisible on the Inbounds page, so claim it for this panel.
+				if inbound.UserId != 0 {
+					plan.warn("inbound %q belongs to another panel user, skipped", entity.Tag)
+					continue
+				}
+				if err := database.GetDB().Model(&model.Inbound{}).
+					Where("id = ?", inbound.Id).Update("user_id", owner).Error; err != nil {
+					return result, fmt.Errorf("claim inbound %q: %w", entity.Tag, err)
+				}
+				inbound.UserId = owner
+				result.Changed = true
 			}
 			next := happUpdatedInbound(inbound, entity)
 			if next == nil {
@@ -587,6 +617,7 @@ func (s *HappProfileSubscriptionService) applyPlanInbounds(plan *happPlan, state
 			return result, fmt.Errorf("no free port for inbound %q", entity.Tag)
 		}
 		created := &model.Inbound{
+			UserId:       owner,
 			Remark:       entity.Remark,
 			Enable:       true,
 			Listen:       entity.Listen,

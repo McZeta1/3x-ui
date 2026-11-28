@@ -32,7 +32,7 @@ func seedHappApplyTest(t *testing.T) int {
 		t.Fatalf("seed xray template: %v", err)
 	}
 	manual := &model.Inbound{
-		Remark: "manual", Enable: true, Listen: "127.0.0.1", Port: 18443,
+		UserId: happOwnerUserId(), Remark: "manual", Enable: true, Listen: "127.0.0.1", Port: 18443,
 		Protocol: model.Mixed, Settings: `{"auth":"noauth","udp":true}`, Tag: "manual-in",
 	}
 	if _, _, err := (&InboundService{}).AddInbound(manual); err != nil {
@@ -384,6 +384,74 @@ func TestHappPlanReportsWithoutWriting(t *testing.T) {
 	cfg := happTemplateMap(t)
 	if containsString(happTemplateTags(t, cfg, "outbounds"), "Alpha · proxy") {
 		t.Fatalf("Plan wrote to the template: %v", happTemplateTags(t, cfg, "outbounds"))
+	}
+}
+
+// The Inbounds page lists rows for the signed-in panel account only, so an
+// imported inbound created without that owner is invisible there even though
+// routing already references its tag.
+func TestHappApplyOwnsInboundsForThePanelAccount(t *testing.T) {
+	seedHappApplyTest(t)
+	alpha := happTestProfileJSON("Alpha", "UseIP", false)
+	sourceID := seedHappSource(t, []json.RawMessage{alpha}, happProfileIDs(t, alpha))
+	if _, err := (&HappProfileSubscriptionService{}).Apply(sourceID); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+
+	owner := happOwnerUserId()
+	for name, list := range map[string]func(int) ([]*model.Inbound, error){
+		"GetInbounds":     (&InboundService{}).GetInbounds,
+		"GetInboundsSlim": (&InboundService{}).GetInboundsSlim,
+	} {
+		visible, err := list(owner)
+		if err != nil {
+			t.Fatalf("%s(%d): %v", name, owner, err)
+		}
+		tags := make([]string, 0, len(visible))
+		for _, inbound := range visible {
+			tags = append(tags, inbound.Tag)
+		}
+		if !containsString(tags, "Alpha · socks") {
+			t.Fatalf("%s(%d) = %v, want the imported profile inbound", name, owner, tags)
+		}
+	}
+}
+
+// Rows an earlier apply created without an owner must be claimed in place so
+// the admin keeps the port they already saw.
+func TestHappApplyClaimsOwnerlessInbounds(t *testing.T) {
+	seedHappApplyTest(t)
+	alpha := happTestProfileJSON("Alpha", "UseIP", false)
+	sourceID := seedHappSource(t, []json.RawMessage{alpha}, happProfileIDs(t, alpha))
+
+	orphan := &model.Inbound{
+		UserId: 0, Remark: "Alpha" + happProfileTagSeparator + "socks", Enable: true,
+		Listen: "127.0.0.1", Port: 10999, Protocol: model.Mixed,
+		Settings: `{"auth":"noauth","udp":true}`,
+		Sniffing: `{"enabled":true,"routeOnly":true,"destOverride":["http","tls"]}`,
+		Tag:      "Alpha" + happProfileTagSeparator + "socks",
+	}
+	created, _, err := (&InboundService{}).AddInbound(orphan)
+	if err != nil {
+		t.Fatalf("seed orphan inbound: %v", err)
+	}
+
+	if _, err := (&HappProfileSubscriptionService{}).Apply(sourceID); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+
+	var claimed model.Inbound
+	if err := databaseGetFirstInbound(created.Tag, &claimed); err != nil {
+		t.Fatalf("reload inbound: %v", err)
+	}
+	if claimed.Id != created.Id {
+		t.Fatalf("inbound was recreated (%d -> %d) instead of claimed", created.Id, claimed.Id)
+	}
+	if claimed.UserId != happOwnerUserId() {
+		t.Fatalf("inbound owner = %d, want %d", claimed.UserId, happOwnerUserId())
+	}
+	if claimed.Port != 10999 {
+		t.Fatalf("claim changed the visible port to %d", claimed.Port)
 	}
 }
 
