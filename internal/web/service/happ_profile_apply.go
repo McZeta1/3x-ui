@@ -102,7 +102,13 @@ func (s *HappProfileSubscriptionService) buildSourcePlan(row *model.HappProfileS
 	settingService := &SettingService{}
 	certFile, _ := settingService.GetCertFile()
 	keyFile, _ := settingService.GetKeyFile()
-	return buildHappPlan(profiles, happPlanOptions{TLSCertFile: certFile, TLSKeyFile: keyFile})
+	return buildHappPlan(profiles, happPlanOptions{
+		TLSCertFile: certFile,
+		TLSKeyFile:  keyFile,
+		// A geosite/geoip token the installed databases cannot resolve aborts
+		// the whole core on startup, so the plan must never emit one.
+		ValidateTokens: (&GeodataService{}).Validate,
+	})
 }
 
 // Plan returns what applying this source would create, without changing anything.

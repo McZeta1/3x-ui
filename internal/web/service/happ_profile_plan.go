@@ -592,7 +592,13 @@ func happSupportedOutboundProtocol(protocol string) bool {
 type happPlanOptions struct {
 	TLSCertFile string
 	TLSKeyFile  string
+	// ValidateTokens reports geosite:/geoip: tokens the installed databases
+	// cannot resolve; the core aborts on any of them, so they are dropped.
+	// Nil disables the check.
+	ValidateTokens happTokenValidator
 }
+
+type happTokenValidator func(isIP bool, tokens []string) []GeodataTokenIssue
 
 // buildHappPlan namespaces every selected profile and rewrites the references
 // inside it, so profiles that share tags (proxy, AUTO, DIRECT) can coexist.
@@ -679,7 +685,16 @@ func buildHappPlan(profiles []*happProfileConfig, opts happPlanOptions) (*happPl
 		}
 
 		for _, rule := range profile.Rules {
-			ruleCopy, reason := happRewriteRule(rule, prefix, inboundTags, outboundTags, balancerTags, []string{inboundTag})
+			filtered, droppedTokens := happFilterRuleGeodata(rule, opts.ValidateTokens)
+			if len(droppedTokens) > 0 {
+				warn("%s: geodata tokens the panel cannot resolve were removed: %s",
+					profile.Remarks, strings.Join(droppedTokens, ", "))
+			}
+			if filtered == nil {
+				warn("%s: a routing rule matched only unavailable geodata and was skipped", profile.Remarks)
+				continue
+			}
+			ruleCopy, reason := happRewriteRule(filtered, prefix, inboundTags, outboundTags, balancerTags, []string{inboundTag})
 			if reason != "" {
 				warn("%s: routing rule skipped: %s", profile.Remarks, reason)
 				continue
@@ -692,8 +707,13 @@ func buildHappPlan(profiles []*happProfileConfig, opts happPlanOptions) (*happPl
 			plan.Rules = append(plan.Rules, happPlannedRule{Hash: hash, Rule: ruleCopy})
 		}
 
-		if len(plan.DNS) == 0 {
-			plan.DNS = profile.DNS
+		if len(plan.DNS) == 0 && len(profile.DNS) > 0 {
+			filtered, droppedTokens := happFilterDNSGeodata(profile.DNS, opts.ValidateTokens)
+			if len(droppedTokens) > 0 {
+				warn("%s: DNS geodata tokens the panel cannot resolve were removed: %s",
+					profile.Remarks, strings.Join(droppedTokens, ", "))
+			}
+			plan.DNS = filtered
 		}
 		if plan.DomainStrategy == "" {
 			plan.DomainStrategy = profile.DomainStrategy
@@ -800,6 +820,131 @@ func happDirectFallback(outboundTags map[string]string) string {
 		}
 	}
 	return ""
+}
+
+// happFilterRuleGeodata removes geosite:/geoip: tokens the installed databases
+// cannot resolve. The core refuses to start on any of them, so a rule that had
+// only such matchers is dropped too. A nil validator leaves the rule untouched.
+func happFilterRuleGeodata(rule map[string]any, validate happTokenValidator) (map[string]any, []string) {
+	if validate == nil {
+		return rule, nil
+	}
+	copyRule, ok := deepCopyJSONObject(rule)
+	if !ok {
+		return rule, nil
+	}
+	dropped := make([]string, 0)
+	for _, field := range []string{"domain", "domains"} {
+		dropped = append(dropped, happFilterGeodataField(copyRule, field, false, validate)...)
+	}
+	dropped = append(dropped, happFilterGeodataField(copyRule, "ip", true, validate)...)
+	// Xray resolves sourceIP through geoip: as well.
+	dropped = append(dropped, happFilterGeodataField(copyRule, "sourceIP", true, validate)...)
+	if len(dropped) == 0 {
+		return copyRule, nil
+	}
+	if !happRuleHasMatcher(copyRule) {
+		return nil, dropped
+	}
+	return copyRule, dropped
+}
+
+// happFilterGeodataField rewrites one matcher list in place and reports the
+// tokens it removed.
+func happFilterGeodataField(rule map[string]any, field string, isIP bool, validate happTokenValidator) []string {
+	switch value := rule[field].(type) {
+	case []any:
+		kept := make([]any, 0, len(value))
+		dropped := make([]string, 0)
+		for _, item := range value {
+			token, ok := item.(string)
+			if !ok || !happTokenUnavailable(validate, isIP, token) {
+				kept = append(kept, item)
+				continue
+			}
+			dropped = append(dropped, token)
+		}
+		if len(dropped) == 0 {
+			return nil
+		}
+		if len(kept) == 0 {
+			delete(rule, field)
+			return dropped
+		}
+		rule[field] = kept
+		return dropped
+	case string:
+		if value == "" || !happTokenUnavailable(validate, isIP, value) {
+			return nil
+		}
+		delete(rule, field)
+		return []string{value}
+	default:
+		return nil
+	}
+}
+
+// happTokenUnavailable reports a token the core would abort on. A missing
+// attribute is not one: the core starts and the rule simply matches nothing.
+func happTokenUnavailable(validate happTokenValidator, isIP bool, token string) bool {
+	for _, issue := range validate(isIP, []string{token}) {
+		if issue.Reason != geodataReasonAttributeMissing {
+			return true
+		}
+	}
+	return false
+}
+
+func happRuleHasMatcher(rule map[string]any) bool {
+	for _, key := range append(append([]string{}, routingMatcherKeys...), "inboundTag") {
+		if hasRoutingMatcherValue(rule[key]) {
+			return true
+		}
+	}
+	return false
+}
+
+// happFilterDNSGeodata removes geosite tokens from dns.servers[].domains; a
+// server whose whole domain list came from a missing database is dropped rather
+// than silently turned into an unscoped fallback.
+func happFilterDNSGeodata(raw json.RawMessage, validate happTokenValidator) (json.RawMessage, []string) {
+	if validate == nil || len(raw) == 0 {
+		return raw, nil
+	}
+	var dns map[string]any
+	if err := json.Unmarshal(raw, &dns); err != nil || dns == nil {
+		return raw, nil
+	}
+	servers, ok := dns["servers"].([]any)
+	if !ok {
+		return raw, nil
+	}
+	kept := make([]any, 0, len(servers))
+	dropped := make([]string, 0)
+	for _, server := range servers {
+		object, ok := server.(map[string]any)
+		if !ok {
+			kept = append(kept, server)
+			continue
+		}
+		if _, scoped := object["domains"].([]any); !scoped {
+			kept = append(kept, object)
+			continue
+		}
+		dropped = append(dropped, happFilterGeodataField(object, "domains", false, validate)...)
+		if _, still := object["domains"]; !still {
+			// Its whole domain list came from a missing database; keeping the
+			// address alone would turn it into an unscoped fallback server.
+			continue
+		}
+		kept = append(kept, object)
+	}
+	dns["servers"] = kept
+	encoded, err := json.Marshal(dns)
+	if err != nil {
+		return raw, dropped
+	}
+	return encoded, dropped
 }
 
 // happRewriteRule scopes a profile's routing rule to that profile's inbounds and

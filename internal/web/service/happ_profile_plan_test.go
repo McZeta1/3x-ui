@@ -352,6 +352,81 @@ func observatorySubjects(raw json.RawMessage) []string {
 	return out
 }
 
+// A geosite/geoip token the installed databases cannot resolve makes the core
+// refuse to start, so the plan must drop those tokens instead of emitting them.
+func TestBuildHappPlanDropsUnavailableGeodata(t *testing.T) {
+	validator := func(_ bool, tokens []string) []GeodataTokenIssue {
+		issues := make([]GeodataTokenIssue, 0, len(tokens))
+		for _, token := range tokens {
+			if strings.Contains(token, "missing") {
+				issues = append(issues, GeodataTokenIssue{Token: token, Reason: geodataReasonFileMissing})
+			}
+		}
+		return issues
+	}
+	profile := mustParseHappProfile(t, `{
+		"remarks":"Geo",
+		"inbounds":[{"tag":"socks","port":10808,"protocol":"socks"}],
+		"outbounds":[
+			{"tag":"proxy","protocol":"freedom","settings":{}},
+			{"tag":"DIRECT","protocol":"freedom","settings":{}},
+			{"tag":"BLOCK","protocol":"blackhole"}
+		],
+		"routing":{
+			"balancers":[{"tag":"AUTO","selector":["proxy"],"fallbackTag":"DIRECT"}],
+			"rules":[
+				{"domain":["geosite:missing","domain:keep.example"],"outboundTag":"DIRECT"},
+				{"domain":["geosite:missing"],"outboundTag":"BLOCK"},
+				{"ip":["geoip:missing","geoip:private"],"outboundTag":"DIRECT"}
+			]
+		},
+		"dns":{"servers":[
+			"8.8.8.8",
+			{"address":"77.88.8.8","domains":["geosite:missing"],"skipFallback":true},
+			{"address":"1.1.1.1","domains":["geosite:missing","domain:keep.example"],"skipFallback":true}
+		]}
+	}`)
+	plan, err := buildHappPlan([]*happProfileConfig{profile}, happPlanOptions{ValidateTokens: validator})
+	if err != nil {
+		t.Fatalf("buildHappPlan: %v", err)
+	}
+	if got, want := len(plan.Rules), 2; got != want {
+		t.Fatalf("rules = %d, want %d: %v", got, want, plan.Rules)
+	}
+	first := plan.Rules[0].Rule
+	domains, _ := first["domain"].([]any)
+	if len(domains) != 1 || domains[0] != "domain:keep.example" {
+		t.Fatalf("first rule domain = %v, want only the plain domain", first["domain"])
+	}
+	second := plan.Rules[1].Rule
+	ips, _ := second["ip"].([]any)
+	if len(ips) != 1 || ips[0] != "geoip:private" {
+		t.Fatalf("second rule ip = %v, want only geoip:private", second["ip"])
+	}
+
+	var dns struct {
+		Servers []any `json:"servers"`
+	}
+	if err := json.Unmarshal(plan.DNS, &dns); err != nil {
+		t.Fatalf("dns: %v", err)
+	}
+	if len(dns.Servers) != 2 {
+		t.Fatalf("dns servers = %v, want the plain server plus the partially kept one", dns.Servers)
+	}
+	kept, _ := dns.Servers[1].(map[string]any)
+	if got := fmt.Sprint(kept["domains"]); !strings.Contains(got, "domain:keep.example") {
+		t.Fatalf("kept dns server domains = %v", kept["domains"])
+	}
+	if _, ok := kept["domains"].([]any); !ok || len(kept["domains"].([]any)) != 1 {
+		t.Fatalf("kept dns server domains = %v, want only the plain domain", kept["domains"])
+	}
+
+	joined := strings.Join(plan.Warnings, "\n")
+	if !strings.Contains(joined, "geosite:missing") {
+		t.Fatalf("warnings do not name the dropped token: %v", plan.Warnings)
+	}
+}
+
 func mustParseHappProfile(t *testing.T, raw string) *happProfileConfig {
 	t.Helper()
 	profile, err := parseHappProfile(json.RawMessage(raw))
