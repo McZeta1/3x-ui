@@ -1571,6 +1571,7 @@ type HappProfileSubscription struct {
 	Remark               string `json:"remark"`
 	Url                  string `json:"url"`
 	UserAgent            string `json:"userAgent"`
+	XHwid                string `json:"xHwid" gorm:"column:x_hwid"`
 	Enabled              bool   `json:"enabled" gorm:"default:true"`
 	AllowPrivate         bool   `json:"allowPrivate" gorm:"default:false"`
 	AllowInsecure        bool   `json:"allowInsecure" gorm:"default:false"`

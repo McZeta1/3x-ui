@@ -37,6 +37,7 @@ interface HappProfileSource {
   remark: string;
   url: string;
   userAgent: string;
+  xHwid: string;
   enabled: boolean;
   allowPrivate: boolean;
   allowInsecure: boolean;
@@ -148,6 +149,7 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
   const [remark, setRemark] = useState('');
   const [url, setUrl] = useState('');
   const [userAgent, setUserAgent] = useState('');
+  const [xHwid, setXHwid] = useState('');
   const [updateInterval, setUpdateInterval] = useState(3600);
   const [allowPrivate, setAllowPrivate] = useState(false);
   const [allowInsecure, setAllowInsecure] = useState(false);
@@ -180,7 +182,7 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
   }, [open, loadSources]);
 
   function previewBody() {
-    return { url, userAgent, allowPrivate, allowInsecure };
+    return { url, userAgent, xHwid, allowPrivate, allowInsecure };
   }
 
   async function preview() {
@@ -233,6 +235,7 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
           remark,
           url,
           userAgent,
+          xHwid,
           allowPrivate,
           allowInsecure,
           enabled: true,
@@ -247,6 +250,7 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
         setRemark('');
         setUrl('');
         setUserAgent('');
+        setXHwid('');
         setPreviewProfiles([]);
         setSelectedPreviewIds([]);
         await loadSources();
@@ -361,7 +365,7 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
             type="info"
             showIcon
             message="Import complete Xray profiles"
-            description="Only the top-level profiles you select will be published. Internal outbounds, DNS, routing rules and balancers stay intact."
+            description="Enter the provider URL and, when required, the same User-Agent and X-HWID that the Happ client sends. Preview profiles downloads the provider JSON and lists available profiles; it does not save the source. Select profiles, then click Save subscription. The Save subscription button stays visible but is enabled only after a successful preview and profile selection. Reload only rereads sources already saved in this panel; the refresh icon on a source fetches its JSON from the provider again."
           />
 
           <Form layout="vertical" size="small">
@@ -374,7 +378,22 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
             </Form.Item>
 
             <Form.Item label="User-Agent">
-              <Input value={userAgent} onChange={(event) => setUserAgent(event.target.value)} />
+              <Input
+                value={userAgent}
+                onChange={(event) => setUserAgent(event.target.value)}
+                placeholder="For example: Happ/4.8.0/Android/..."
+                maxLength={512}
+              />
+            </Form.Item>
+
+            <Form.Item label="X-HWID">
+              <Input
+                value={xHwid}
+                onChange={(event) => setXHwid(event.target.value)}
+                placeholder="Copy the x-hwid value sent by your Happ client"
+                maxLength={512}
+                autoComplete="off"
+              />
             </Form.Item>
 
             <Form.Item label="Refresh interval (seconds)">
@@ -406,13 +425,15 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
                 </Checkbox>
               </Tooltip>
 
-              <Button
-                icon={<EyeOutlined aria-hidden />}
-                loading={previewing}
-                onClick={preview}
-              >
-                Preview profiles
-              </Button>
+              <Tooltip title="Fetch the provider JSON and display available profiles. This does not save the subscription.">
+                <Button
+                  icon={<EyeOutlined aria-hidden />}
+                  loading={previewing}
+                  onClick={preview}
+                >
+                  Preview profiles
+                </Button>
+              </Tooltip>
             </Space>
           </Form>
 
@@ -464,19 +485,25 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
                   </Checkbox>
                 ))}
               </div>
-
-              <Button
-                type="primary"
-                icon={<PlusOutlined aria-hidden />}
-                loading={creating}
-                disabled={selectedPreviewIds.length === 0}
-                onClick={createSource}
-                style={{ marginTop: 12 }}
-              >
-                Add source with selected profiles
-              </Button>
             </div>
           )}
+
+          <Space wrap>
+            <Button
+              type="primary"
+              icon={<PlusOutlined aria-hidden />}
+              loading={creating}
+              disabled={previewing || previewProfiles.length === 0 || selectedPreviewIds.length === 0}
+              onClick={createSource}
+            >
+              Save subscription
+            </Button>
+            {previewProfiles.length === 0 && (
+              <Typography.Text type="secondary">
+                Preview profiles and select at least one profile to enable saving.
+              </Typography.Text>
+            )}
+          </Space>
 
           <div>
             <Space style={{ marginBottom: 8 }}>
@@ -484,14 +511,16 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
                 Configured sources ({sourceCount})
               </Typography.Text>
 
-              <Button
-                size="small"
-                icon={<ReloadOutlined aria-hidden />}
-                loading={loading}
-                onClick={loadSources}
-              >
-                Reload
-              </Button>
+              <Tooltip title="Reload the list of sources already saved in this panel. It does not contact the provider.">
+                <Button
+                  size="small"
+                  icon={<ReloadOutlined aria-hidden />}
+                  loading={loading}
+                  onClick={loadSources}
+                >
+                  Reload
+                </Button>
+              </Tooltip>
             </Space>
 
             <Table<HappProfileSource>
@@ -550,7 +579,13 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
                   title: 'Actions',
                   render: (_: unknown, source) => (
                     <Space size="small">
-                      <Tooltip title={source.lastError || 'Refresh source'}>
+                      <Tooltip
+                        title={
+                          source.lastError
+                            ? `Last error: ${source.lastError}. Click to retry fetching the provider JSON.`
+                            : 'Fetch the latest JSON from the provider and update the saved profiles.'
+                        }
+                      >
                         <Button
                           size="small"
                           icon={

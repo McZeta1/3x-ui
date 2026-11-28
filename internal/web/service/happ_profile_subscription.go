@@ -38,6 +38,7 @@ type HappProfileSourceInput struct {
 	Remark             string   `json:"remark"`
 	URL                string   `json:"url"`
 	UserAgent          string   `json:"userAgent"`
+	XHwid              string   `json:"xHwid"`
 	AllowPrivate       bool     `json:"allowPrivate"`
 	AllowInsecure      bool     `json:"allowInsecure"`
 	Enabled            *bool    `json:"enabled"`
@@ -59,6 +60,7 @@ type HappProfileSubscriptionView struct {
 	Remark             string            `json:"remark"`
 	Url                string            `json:"url"`
 	UserAgent          string            `json:"userAgent"`
+	XHwid              string            `json:"xHwid"`
 	Enabled            bool              `json:"enabled"`
 	AllowPrivate       bool              `json:"allowPrivate"`
 	AllowInsecure      bool              `json:"allowInsecure"`
@@ -91,7 +93,7 @@ func NewHappProfileSubscriptionService() *HappProfileSubscriptionService {
 }
 
 func (s *HappProfileSubscriptionService) Preview(input HappProfileSourceInput) ([]HappProfileInfo, error) {
-	_, infos, _, err := fetchHappProfiles(input.URL, input.UserAgent, input.AllowPrivate, input.AllowInsecure)
+	_, infos, _, err := fetchHappProfiles(input.URL, input.UserAgent, input.XHwid, input.AllowPrivate, input.AllowInsecure)
 	return infos, err
 }
 
@@ -114,7 +116,7 @@ func (s *HappProfileSubscriptionService) Create(input HappProfileSourceInput) (*
 		return nil, errors.New("updateInterval must not exceed 7 days")
 	}
 
-	rawProfiles, infos, _, err := fetchHappProfiles(cleanURL, input.UserAgent, input.AllowPrivate, input.AllowInsecure)
+	rawProfiles, infos, _, err := fetchHappProfiles(cleanURL, input.UserAgent, input.XHwid, input.AllowPrivate, input.AllowInsecure)
 	if err != nil {
 		return nil, err
 	}
@@ -138,6 +140,7 @@ func (s *HappProfileSubscriptionService) Create(input HappProfileSourceInput) (*
 		Remark:              strings.TrimSpace(input.Remark),
 		Url:                 cleanURL,
 		UserAgent:           strings.TrimSpace(input.UserAgent),
+		XHwid:               strings.TrimSpace(input.XHwid),
 		Enabled:             enabled,
 		AllowPrivate:        input.AllowPrivate,
 		AllowInsecure:       input.AllowInsecure,
@@ -235,7 +238,7 @@ func (s *HappProfileSubscriptionService) Refresh(id int) ([]HappProfileInfo, err
 	if err := database.GetDB().First(&row, id).Error; err != nil {
 		return nil, err
 	}
-	rawProfiles, infos, cleanURL, err := fetchHappProfiles(row.Url, row.UserAgent, row.AllowPrivate, row.AllowInsecure)
+	rawProfiles, infos, cleanURL, err := fetchHappProfiles(row.Url, row.UserAgent, row.XHwid, row.AllowPrivate, row.AllowInsecure)
 	if err != nil {
 		_ = database.GetDB().Model(&model.HappProfileSubscription{}).
 			Where("id = ?", row.Id).Updates(map[string]any{
@@ -349,6 +352,7 @@ func buildHappProfileSubscriptionView(row *model.HappProfileSubscription) (*Happ
 		Remark:             row.Remark,
 		Url:                row.Url,
 		UserAgent:          row.UserAgent,
+		XHwid:              row.XHwid,
 		Enabled:            row.Enabled,
 		AllowPrivate:       row.AllowPrivate,
 		AllowInsecure:      row.AllowInsecure,
@@ -429,7 +433,7 @@ func normalizeHappSourceURL(raw string) (string, error) {
 	return u.String(), nil
 }
 
-func fetchHappProfiles(rawURL, userAgent string, allowPrivate, allowInsecure bool) ([]json.RawMessage, []HappProfileInfo, string, error) {
+func fetchHappProfiles(rawURL, userAgent, xHwid string, allowPrivate, allowInsecure bool) ([]json.RawMessage, []HappProfileInfo, string, error) {
 	cleanURL, err := normalizeHappSourceURL(rawURL)
 	if err != nil {
 		return nil, nil, "", err
@@ -447,6 +451,13 @@ func fetchHappProfiles(rawURL, userAgent string, allowPrivate, allowInsecure boo
 		return nil, nil, "", errors.New("User-Agent must be at most 512 bytes and contain no line breaks")
 	}
 	req.Header.Set("User-Agent", userAgent)
+	xHwid = strings.TrimSpace(xHwid)
+	if len(xHwid) > 512 || strings.ContainsAny(xHwid, "\r\n") {
+		return nil, nil, "", errors.New("X-HWID must be at most 512 bytes and contain no line breaks")
+	}
+	if xHwid != "" {
+		req.Header.Set("x-hwid", xHwid)
+	}
 	req.Header.Set("Accept", "application/json")
 	transport := &http.Transport{
 		// Do not inherit HTTP_PROXY from the process environment: the guarded
