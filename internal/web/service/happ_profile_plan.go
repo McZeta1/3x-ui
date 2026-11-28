@@ -55,11 +55,14 @@ type happBalancerSpec struct {
 // happPlan is the fully namespaced set of panel entities one source's selected
 // profiles map onto. It is pure data so a preview and an apply share one path.
 type happPlan struct {
-	Outbounds        []happPlannedOutbound
-	Balancers        []happPlannedBalancer
-	Rules            []happPlannedRule
-	Inbounds         []happPlannedInbound
-	DNS              json.RawMessage
+	Outbounds []happPlannedOutbound
+	Balancers []happPlannedBalancer
+	Rules     []happPlannedRule
+	Inbounds  []happPlannedInbound
+	DNS       json.RawMessage
+	// SourceDNS is the first profile's DNS block before geodata filtering, so the
+	// applier can recognise (and undo) what an earlier build copied into the panel.
+	SourceDNS        json.RawMessage
 	BurstObservatory json.RawMessage
 	Observatory      json.RawMessage
 	DomainStrategy   string
@@ -708,6 +711,7 @@ func buildHappPlan(profiles []*happProfileConfig, opts happPlanOptions) (*happPl
 		}
 
 		if len(plan.DNS) == 0 && len(profile.DNS) > 0 {
+			plan.SourceDNS = profile.DNS
 			filtered, droppedTokens := happFilterDNSGeodata(profile.DNS, opts.ValidateTokens)
 			if len(droppedTokens) > 0 {
 				warn("%s: DNS geodata tokens the panel cannot resolve were removed: %s",

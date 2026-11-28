@@ -310,15 +310,79 @@ func happApplyPlanToTemplate(cfg map[string]any, plan *happPlan, state happApply
 	result.Rules = len(plan.Rules)
 	result.Deleted += removed
 
-	if plan.DomainStrategy != "" {
-		routing["domainStrategy"] = plan.DomainStrategy
+	// A profile is a client config: its DNS servers and domain-matching strategy
+	// describe the provider's network, not this server. Writing them globally
+	// makes every connection on the panel fail when those DoH endpoints are
+	// unreachable from here, or when IPIfNonMatch stalls on every lookup, so the
+	// panel keeps its own values. Earlier builds did write them; undo that.
+	happUndoProviderGlobals(cfg, plan, routing)
+	// Balancers elsewhere on this panel sample their members through the same
+	// monitor, so merge this source's subjects instead of replacing the block.
+	happMergeObservatorySection(cfg, "burstObservatory", plan.BurstObservatory)
+	happMergeObservatorySection(cfg, "observatory", plan.Observatory)
+}
+
+// happUndoProviderGlobals removes dns/domainStrategy/domainMatcher values an
+// earlier build copied from a profile. They are only touched when the current
+// value is byte-for-byte what that build wrote, so an admin's own choice stays.
+func happUndoProviderGlobals(cfg map[string]any, plan *happPlan, routing map[string]any) {
+	if happDropIfMatches(cfg, "dns", plan.DNS) || happDropIfMatches(cfg, "dns", plan.SourceDNS) {
+		plan.warn("removed the provider DNS block an earlier apply wrote; the panel resolves DNS itself again")
 	}
-	if plan.DomainMatcher != "" {
-		routing["domainMatcher"] = plan.DomainMatcher
+	if plan.DomainStrategy != "" && plan.DomainStrategy != "AsIs" && routing["domainStrategy"] == plan.DomainStrategy {
+		routing["domainStrategy"] = "AsIs"
+		plan.warn("restored the panel's domainStrategy after an earlier apply copied %q from a profile", plan.DomainStrategy)
 	}
-	happSetRawSection(cfg, "dns", plan.DNS)
-	happSetRawSection(cfg, "burstObservatory", plan.BurstObservatory)
-	happSetRawSection(cfg, "observatory", plan.Observatory)
+	if plan.DomainMatcher != "" && routing["domainMatcher"] == plan.DomainMatcher {
+		delete(routing, "domainMatcher")
+		plan.warn("removed the provider domainMatcher an earlier apply wrote")
+	}
+}
+
+// happDropIfMatches deletes cfg[key] only when it is exactly the provider value.
+func happDropIfMatches(cfg map[string]any, key string, desired json.RawMessage) bool {
+	if len(desired) == 0 || cfg[key] == nil {
+		return false
+	}
+	if !jsonEqual(happMarshalValue(cfg[key]), desired) {
+		return false
+	}
+	delete(cfg, key)
+	return true
+}
+
+// happMergeObservatorySection adds this source's subjects to the panel's own
+// monitor, keeping its pingConfig and every subject already configured there.
+func happMergeObservatorySection(cfg map[string]any, key string, desired json.RawMessage) {
+	if len(desired) == 0 {
+		return
+	}
+	desiredObject := happObservatoryObject(desired)
+	if desiredObject == nil {
+		return
+	}
+	existing, _ := cfg[key].(map[string]any)
+	if existing == nil {
+		cfg[key] = desiredObject
+		return
+	}
+	subjects := make([]string, 0)
+	if values, ok := existing["subjectSelector"].([]any); ok {
+		for _, value := range values {
+			if text := happString(value); text != "" {
+				subjects = append(subjects, text)
+			}
+		}
+	}
+	for _, value := range happObservatorySubjects(desired) {
+		subjects = append(subjects, value)
+	}
+	existing["subjectSelector"] = happSubjectList(subjects)
+	if _, ok := existing["pingConfig"]; !ok {
+		if pingConfig, ok := desiredObject["pingConfig"]; ok {
+			existing["pingConfig"] = pingConfig
+		}
+	}
 }
 
 // happRemovePlanFromTemplate deletes exactly the entities the source owns.
@@ -506,17 +570,6 @@ func happRoutingMap(cfg map[string]any) map[string]any {
 	routing := map[string]any{}
 	cfg["routing"] = routing
 	return routing
-}
-
-func happSetRawSection(cfg map[string]any, key string, raw json.RawMessage) {
-	if len(raw) == 0 {
-		return
-	}
-	var parsed any
-	if err := json.Unmarshal(raw, &parsed); err != nil {
-		return
-	}
-	cfg[key] = parsed
 }
 
 func happMarshalValue(value any) json.RawMessage {

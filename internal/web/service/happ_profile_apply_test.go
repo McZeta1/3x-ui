@@ -57,6 +57,7 @@ func happTestProfileJSON(remarks, strategy string, extraOutbound bool) json.RawM
 		"outbounds":[` + strings.Join(outbounds, ",") + `],
 		"routing":{
 			"domainStrategy":"IPIfNonMatch",
+			"domainMatcher":"hybrid",
 			"balancers":[{"tag":"AUTO","selector":["proxy"],"fallbackTag":"DIRECT","strategy":{"type":"leastLoad","settings":{"maxRTT":"2s","expected":1}}}],
 			"rules":[{"network":"tcp,udp","balancerTag":"AUTO"}]
 		},
@@ -222,9 +223,10 @@ func TestHappApplyMaterialisesTheFeed(t *testing.T) {
 		t.Fatalf("imported rule scope = %v, want [Alpha · socks]", scoped)
 	}
 
-	dns, _ := cfg["dns"].(map[string]any)
-	if dns == nil || dns["queryStrategy"] != "UseIPv4" {
-		t.Fatalf("dns = %v, want the profile's dns block", cfg["dns"])
+	// A client profile's DNS and domain-matching strategy are provider-side
+	// choices: applying them here makes every connection on the panel fail.
+	if _, ok := cfg["dns"]; ok {
+		t.Fatalf("dns = %v, want the panel's own (absent) DNS kept", cfg["dns"])
 	}
 	burst, _ := cfg["burstObservatory"].(map[string]any)
 	subjects, _ := burst["subjectSelector"].([]any)
@@ -254,6 +256,12 @@ func TestHappApplyMaterialisesTheFeed(t *testing.T) {
 	}
 	if len(ports) != 2 {
 		t.Fatalf("inbound tags = %v, want one inbound per profile", happInboundTags(t))
+	}
+
+	// The panel must be able to build its running config from what was written:
+	// a stream the core refuses would take every inbound down with it.
+	if _, err := (&XrayService{}).GetXrayConfig(); err != nil {
+		t.Fatalf("GetXrayConfig after apply: %v", err)
 	}
 
 	second, err := svc.Apply(sourceID)
@@ -391,6 +399,72 @@ func TestHappPlanReportsWithoutWriting(t *testing.T) {
 	}
 }
 
+// An earlier build copied the profile's DNS block and domain matching into the
+// panel, which made every connection on the server fail; applying again undoes
+// exactly those values while leaving the panel's own monitor settings alone.
+func TestHappApplyRemovesProviderGlobals(t *testing.T) {
+	seedHappApplyTest(t)
+	alpha := happTestProfileJSON("Alpha", "UseIP", false)
+	sourceID := seedHappSource(t, []json.RawMessage{alpha}, happProfileIDs(t, alpha))
+
+	cfg := happTemplateMap(t)
+	cfg["dns"] = map[string]any{
+		"servers":       []any{"https://8.8.8.8/dns-query"},
+		"queryStrategy": "UseIPv4",
+	}
+	routing, _ := cfg["routing"].(map[string]any)
+	routing["domainStrategy"] = "IPIfNonMatch"
+	routing["domainMatcher"] = "hybrid"
+	cfg["burstObservatory"] = map[string]any{
+		"pingConfig":      map[string]any{"timeout": "9s", "interval": "9m"},
+		"subjectSelector": []any{"panel-subject"},
+	}
+	encoded, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		t.Fatalf("encode template: %v", err)
+	}
+	if err := (&SettingService{}).saveSetting("xrayTemplateConfig", string(encoded)); err != nil {
+		t.Fatalf("seed provider globals: %v", err)
+	}
+
+	if _, err := (&HappProfileSubscriptionService{}).Apply(sourceID); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+
+	after := happTemplateMap(t)
+	if dns, ok := after["dns"]; ok {
+		t.Fatalf("provider DNS survived the apply: %v", dns)
+	}
+	afterRouting, _ := after["routing"].(map[string]any)
+	if afterRouting["domainStrategy"] != "AsIs" {
+		t.Fatalf("domainStrategy = %v, want the panel default AsIs", afterRouting["domainStrategy"])
+	}
+	if _, ok := afterRouting["domainMatcher"]; ok {
+		t.Fatalf("provider domainMatcher survived: %v", afterRouting["domainMatcher"])
+	}
+	burst, _ := after["burstObservatory"].(map[string]any)
+	if burst == nil {
+		t.Fatal("the source's monitor settings were not merged in")
+	}
+	subjects, _ := burst["subjectSelector"].([]any)
+	if !happAnyStringEquals(subjects, "panel-subject") || !happAnyStringEquals(subjects, "Alpha · proxy") {
+		t.Fatalf("burstObservatory subjects = %v, want the panel's own subject plus this source's", subjects)
+	}
+	pingConfig, _ := burst["pingConfig"].(map[string]any)
+	if pingConfig["timeout"] != "9s" || pingConfig["interval"] != "9m" {
+		t.Fatalf("panel pingConfig was replaced: %v", pingConfig)
+	}
+}
+
+func happAnyStringEquals(values []any, want string) bool {
+	for _, value := range values {
+		if text, ok := value.(string); ok && text == want {
+			return true
+		}
+	}
+	return false
+}
+
 // The Inbounds page lists rows for the signed-in panel account only, so an
 // imported inbound created without that owner is invisible there even though
 // routing already references its tag.
@@ -506,6 +580,10 @@ func TestHappApplyMirrorsNodeStreamIntoTheInbound(t *testing.T) {
 		t.Fatalf("publicKey = %q, want a fresh panel key, not the provider's", publicKey)
 	}
 	shortIDs := fmt.Sprint(reality["shortIds"])
+
+	if _, err := (&XrayService{}).GetXrayConfig(); err != nil {
+		t.Fatalf("GetXrayConfig with a REALITY inbound: %v", err)
+	}
 
 	second, err := svc.Apply(sourceID)
 	if err != nil {
