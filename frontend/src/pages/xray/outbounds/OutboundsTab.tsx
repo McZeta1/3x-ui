@@ -716,7 +716,11 @@ export default function OutboundsTab({
         )}
       </Space>
 
-      <HappProfilesManager open={happProfilesOpen} onClose={() => setHappProfilesOpen(false)} />
+      <HappProfilesManager
+        open={happProfilesOpen}
+        onClose={() => setHappProfilesOpen(false)}
+        onApplied={onRefreshXrayData}
+      />
       <Modal
         title={t('pages.xray.outboundSub.title')}
         open={subDrawerOpen}

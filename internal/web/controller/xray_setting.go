@@ -85,6 +85,8 @@ func (a *XraySettingController) initRouter(g *gin.RouterGroup) {
 	g.POST("/happ-profiles/:id/selection", a.setHappProfileSelection)
 	g.POST("/happ-profiles/:id/enabled", a.setHappProfileEnabled)
 	g.POST("/happ-profiles/:id/refresh", a.refreshHappProfileSource)
+	g.POST("/happ-profiles/:id/plan", a.planHappProfileSource)
+	g.POST("/happ-profiles/:id/apply", a.applyHappProfileSource)
 	g.DELETE("/happ-profiles/:id", a.deleteHappProfileSource)
 	g.POST("/happ-profiles/:id/del", a.deleteHappProfileSource) // POST alias for clients that cannot send DELETE
 }
@@ -713,6 +715,7 @@ func (a *XraySettingController) createHappProfileSource(c *gin.Context) {
 		jsonMsg(c, "Failed to create Happ profile source", err)
 		return
 	}
+	a.XrayService.ReconcileNow()
 	jsonObj(c, created, nil)
 }
 
@@ -733,6 +736,7 @@ func (a *XraySettingController) setHappProfileSelection(c *gin.Context) {
 		jsonMsg(c, "Failed to save Happ profile selection", err)
 		return
 	}
+	a.XrayService.ReconcileNow()
 	jsonObj(c, "", nil)
 }
 
@@ -753,6 +757,7 @@ func (a *XraySettingController) setHappProfileEnabled(c *gin.Context) {
 		jsonMsg(c, "Failed to update Happ profile source", err)
 		return
 	}
+	a.XrayService.ReconcileNow()
 	jsonObj(c, "", nil)
 }
 
@@ -767,7 +772,41 @@ func (a *XraySettingController) refreshHappProfileSource(c *gin.Context) {
 		jsonMsg(c, "Happ profile refresh failed", err)
 		return
 	}
+	a.XrayService.ReconcileNow()
 	jsonObj(c, profiles, nil)
+}
+
+// planHappProfileSource previews the panel entities an apply would create or
+// update, so an operator can inspect the mapping before touching the config.
+func (a *XraySettingController) planHappProfileSource(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil || id <= 0 {
+		jsonMsg(c, "Invalid id", common.NewError("invalid Happ profile source id"))
+		return
+	}
+	summary, err := a.HappProfileService.Plan(id)
+	if err != nil {
+		jsonMsg(c, "Failed to build the Happ profile plan", err)
+		return
+	}
+	jsonObj(c, summary, nil)
+}
+
+func (a *XraySettingController) applyHappProfileSource(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil || id <= 0 {
+		jsonMsg(c, "Invalid id", common.NewError("invalid Happ profile source id"))
+		return
+	}
+	result, err := a.HappProfileService.Apply(id)
+	if err != nil {
+		jsonMsg(c, "Failed to apply Happ profiles", err)
+		return
+	}
+	// Apply already flagged the restart; run it now so the operator sees the
+	// new outbounds, balancers and rules in the running core immediately.
+	a.XrayService.ReconcileNow()
+	jsonObj(c, result, nil)
 }
 
 func (a *XraySettingController) deleteHappProfileSource(c *gin.Context) {
@@ -780,5 +819,6 @@ func (a *XraySettingController) deleteHappProfileSource(c *gin.Context) {
 		jsonMsg(c, "Failed to delete Happ profile source", err)
 		return
 	}
+	a.XrayService.ReconcileNow()
 	jsonObj(c, "", nil)
 }

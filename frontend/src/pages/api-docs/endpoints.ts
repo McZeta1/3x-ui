@@ -3038,6 +3038,18 @@ export const sections: readonly Section[] = [
       },
       {
         method: 'POST',
+        path: '/panel/api/xray/happ-profiles/:id/plan',
+        summary:
+          'Preview the outbounds, balancers, routing rules and inbounds an apply would create or update.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/xray/happ-profiles/:id/apply',
+        summary:
+          'Apply the selected profiles into the panel now: upsert by name, remove what the provider dropped.',
+      },
+      {
+        method: 'POST',
         path: '/panel/api/xray/happ-profiles/:id/selection',
         summary: 'Update selected profiles for a Happ JSON subscription.',
       },

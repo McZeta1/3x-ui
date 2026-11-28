@@ -227,6 +227,9 @@ func initModels() error {
 	if err := migrateSyncOrphanColumns(); err != nil {
 		return err
 	}
+	if err := migrateHappProfileApplyColumns(); err != nil {
+		return err
+	}
 	if err := migrateClientEmailLowerIndex(); err != nil {
 		return err
 	}
@@ -424,6 +427,27 @@ func migrateSyncOrphanColumns() error {
 		return err
 	}
 	return db.Exec("UPDATE clients SET sync_orphaned_by = 0 WHERE sync_orphaned_by IS NULL").Error
+}
+
+// AutoMigrate adds the apply columns; an older SQLite ALTER TABLE leaves them
+// NULL, and a NULL text/int scan fails every read of the source row.
+func migrateHappProfileApplyColumns() error {
+	if !db.Migrator().HasColumn(&model.HappProfileSubscription{}, "apply_state") {
+		return nil
+	}
+	for column, value := range map[string]string{
+		"apply_state":      "''",
+		"last_apply_error": "''",
+		"last_applied":     "0",
+	} {
+		if !db.Migrator().HasColumn(&model.HappProfileSubscription{}, column) {
+			continue
+		}
+		if err := db.Exec("UPDATE happ_profile_subscriptions SET " + column + " = " + value + " WHERE " + column + " IS NULL").Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // The client identity checks match emails case-insensitively; without an

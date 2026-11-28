@@ -69,6 +69,12 @@ type HappProfileSubscriptionView struct {
 	Profiles           []HappProfileInfo `json:"profiles"`
 	LastUpdated        int64             `json:"lastUpdated"`
 	LastError          string            `json:"lastError"`
+	LastApplied        int64             `json:"lastApplied"`
+	LastApplyError     string            `json:"lastApplyError"`
+	AppliedOutbounds   int               `json:"appliedOutbounds"`
+	AppliedBalancers   int               `json:"appliedBalancers"`
+	AppliedRules       int               `json:"appliedRules"`
+	AppliedInbounds    int               `json:"appliedInbounds"`
 }
 
 type HappProfileSubscriptionService struct{}
@@ -160,6 +166,17 @@ func (s *HappProfileSubscriptionService) Create(input HappProfileSourceInput) (*
 			return nil, err
 		}
 	}
+	if enabled && len(selected) > 0 {
+		happProfileRefreshMu.Lock()
+		_, applyErr := s.applyLocked(row)
+		if applyErr != nil {
+			s.recordApplyError(row.Id, applyErr)
+		}
+		happProfileRefreshMu.Unlock()
+	}
+	if err := database.GetDB().First(row, row.Id).Error; err != nil {
+		return nil, err
+	}
 	return buildHappProfileSubscriptionView(row)
 }
 
@@ -203,11 +220,34 @@ func (s *HappProfileSubscriptionService) SetSelection(id int, ids []string) erro
 	if err != nil {
 		return err
 	}
-	return database.GetDB().Model(&model.HappProfileSubscription{}).
-		Where("id = ?", id).Update("selected_profile_ids", string(encoded)).Error
+	if err := database.GetDB().Model(&model.HappProfileSubscription{}).
+		Where("id = ?", id).Update("selected_profile_ids", string(encoded)).Error; err != nil {
+		return err
+	}
+	// A selection change is what decides which entities the panel should hold,
+	// so apply it right away; a failure stays visible on the source row.
+	row.SelectedProfileIDs = string(encoded)
+	if row.Enabled {
+		if _, applyErr := s.applyLocked(&row); applyErr != nil {
+			s.recordApplyError(row.Id, applyErr)
+		}
+	}
+	return nil
 }
 
 func (s *HappProfileSubscriptionService) SetEnabled(id int, enabled bool) error {
+	happProfileRefreshMu.Lock()
+	defer happProfileRefreshMu.Unlock()
+
+	var row model.HappProfileSubscription
+	if err := database.GetDB().First(&row, id).Error; err != nil {
+		return err
+	}
+	if !enabled {
+		if _, err := s.unapplyLocked(&row); err != nil {
+			return err
+		}
+	}
 	result := database.GetDB().Model(&model.HappProfileSubscription{}).
 		Where("id = ?", id).Update("enabled", enabled)
 	if result.Error != nil {
@@ -216,10 +256,26 @@ func (s *HappProfileSubscriptionService) SetEnabled(id int, enabled bool) error 
 	if result.RowsAffected == 0 {
 		return gorm.ErrRecordNotFound
 	}
+	if enabled {
+		row.Enabled = true
+		if _, applyErr := s.applyLocked(&row); applyErr != nil {
+			s.recordApplyError(row.Id, applyErr)
+		}
+	}
 	return nil
 }
 
 func (s *HappProfileSubscriptionService) Delete(id int) error {
+	happProfileRefreshMu.Lock()
+	defer happProfileRefreshMu.Unlock()
+
+	var row model.HappProfileSubscription
+	if err := database.GetDB().First(&row, id).Error; err != nil {
+		return err
+	}
+	if _, err := s.unapplyLocked(&row); err != nil {
+		return err
+	}
 	result := database.GetDB().Delete(&model.HappProfileSubscription{}, id)
 	if result.Error != nil {
 		return result.Error
@@ -275,6 +331,15 @@ func (s *HappProfileSubscriptionService) Refresh(id int) ([]HappProfileInfo, err
 	}
 	if result.RowsAffected == 0 {
 		return nil, errors.New("Happ profile source was deleted or changed during refresh")
+	}
+	// Every refresh re-applies by entity name inside the source's namespace, so
+	// rotated UUIDs, ports and keys reach the panel without a second click.
+	row.LastFetchedProfiles = string(profilesJSON)
+	row.SelectedProfileIDs = string(selectedJSON)
+	if row.Enabled && len(selected) > 0 {
+		if _, applyErr := s.applyLocked(&row); applyErr != nil {
+			s.recordApplyError(row.Id, applyErr)
+		}
 	}
 	return infos, nil
 }
@@ -347,6 +412,7 @@ func buildHappProfileSubscriptionView(row *model.HappProfileSubscription) (*Happ
 	if err != nil {
 		return nil, err
 	}
+	state := decodeHappApplyState(row.ApplyState)
 	return &HappProfileSubscriptionView{
 		Id:                 row.Id,
 		Remark:             row.Remark,
@@ -361,6 +427,12 @@ func buildHappProfileSubscriptionView(row *model.HappProfileSubscription) (*Happ
 		Profiles:           infos,
 		LastUpdated:        row.LastUpdated,
 		LastError:          row.LastError,
+		LastApplied:        row.LastApplied,
+		LastApplyError:     row.LastApplyError,
+		AppliedOutbounds:   len(state.Outbounds),
+		AppliedBalancers:   len(state.Balancers),
+		AppliedRules:       len(state.Rules),
+		AppliedInbounds:    len(state.Inbounds),
 	}, nil
 }
 

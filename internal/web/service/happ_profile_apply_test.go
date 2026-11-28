@@ -1,0 +1,410 @@
+package service
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/mhsanaei/3x-ui/v3/internal/database"
+	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+)
+
+const happTestTemplate = `{
+  "api": {"tag": "api", "services": ["HandlerService", "StatsService"]},
+  "inbounds": [{"listen": "127.0.0.1", "port": 62789, "protocol": "tunnel", "settings": {"rewriteAddress": "127.0.0.1"}, "tag": "api"}],
+  "outbounds": [
+    {"protocol": "freedom", "settings": {}, "tag": "direct"},
+    {"protocol": "blackhole", "settings": {}, "tag": "blocked"},
+    {"protocol": "freedom", "settings": {}, "tag": "manual"}
+  ],
+  "policy": {"levels": {"0": {"statsUserDownlink": true, "statsUserUplink": true}}},
+  "routing": {
+    "domainStrategy": "AsIs",
+    "rules": [{"type": "field", "inboundTag": ["api"], "outboundTag": "api"}]
+  },
+  "stats": {}
+}`
+
+func seedHappApplyTest(t *testing.T) int {
+	t.Helper()
+	setupBulkDB(t)
+	if err := (&SettingService{}).saveSetting("xrayTemplateConfig", happTestTemplate); err != nil {
+		t.Fatalf("seed xray template: %v", err)
+	}
+	manual := &model.Inbound{
+		Remark: "manual", Enable: true, Listen: "127.0.0.1", Port: 18443,
+		Protocol: model.Mixed, Settings: `{"auth":"noauth","udp":true}`, Tag: "manual-in",
+	}
+	if _, _, err := (&InboundService{}).AddInbound(manual); err != nil {
+		t.Fatalf("seed manual inbound: %v", err)
+	}
+	return 0
+}
+
+func happTestProfileJSON(remarks, strategy string, extraOutbound bool) json.RawMessage {
+	outbounds := []string{
+		`{"tag":"proxy","protocol":"freedom","settings":{"domainStrategy":"` + strategy + `"}}`,
+		`{"tag":"DIRECT","protocol":"freedom","settings":{}}`,
+	}
+	if extraOutbound {
+		outbounds = append(outbounds, `{"tag":"extra","protocol":"blackhole"}`)
+	}
+	outbounds = append(outbounds, `{"tag":"BLOCK","protocol":"blackhole"}`)
+	profile := `{
+		"remarks":"` + remarks + `",
+		"inbounds":[{"tag":"socks","port":10808,"listen":"127.0.0.1","protocol":"socks","settings":{"auth":"noauth","udp":true},"sniffing":{"enabled":true,"routeOnly":true,"destOverride":["http","tls"]}}],
+		"outbounds":[` + strings.Join(outbounds, ",") + `],
+		"routing":{
+			"domainStrategy":"IPIfNonMatch",
+			"balancers":[{"tag":"AUTO","selector":["proxy"],"fallbackTag":"DIRECT","strategy":{"type":"leastLoad","settings":{"maxRTT":"2s","expected":1}}}],
+			"rules":[{"network":"tcp,udp","balancerTag":"AUTO"}]
+		},
+		"dns":{"servers":["https://8.8.8.8/dns-query"],"queryStrategy":"UseIPv4"},
+		"burstObservatory":{"pingConfig":{"timeout":"5s","interval":"5m"},"subjectSelector":["proxy"]}
+	}`
+	return json.RawMessage(profile)
+}
+
+func seedHappSource(t *testing.T, profiles []json.RawMessage, selected []string) int {
+	t.Helper()
+	raw, err := json.Marshal(profiles)
+	if err != nil {
+		t.Fatalf("marshal profiles: %v", err)
+	}
+	selection, err := json.Marshal(selected)
+	if err != nil {
+		t.Fatalf("marshal selection: %v", err)
+	}
+	row := &model.HappProfileSubscription{
+		Remark:              "feed",
+		Url:                 "https://provider.example/happ.json",
+		Enabled:             true,
+		UpdateInterval:      3600,
+		LastFetchedProfiles: string(raw),
+		SelectedProfileIDs:  string(selection),
+	}
+	if err := database.GetDB().Create(row).Error; err != nil {
+		t.Fatalf("create source: %v", err)
+	}
+	return row.Id
+}
+
+func happTemplateMap(t *testing.T) map[string]any {
+	t.Helper()
+	raw, err := (&SettingService{}).GetXrayConfigTemplate()
+	if err != nil {
+		t.Fatalf("read template: %v", err)
+	}
+	var cfg map[string]any
+	if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
+		t.Fatalf("template is not JSON: %v", err)
+	}
+	return cfg
+}
+
+func happTemplateTags(t *testing.T, cfg map[string]any, section string) []string {
+	t.Helper()
+	var items []any
+	switch section {
+	case "outbounds":
+		items, _ = cfg["outbounds"].([]any)
+	case "balancers":
+		routing, _ := cfg["routing"].(map[string]any)
+		items, _ = routing["balancers"].([]any)
+	}
+	tags := make([]string, 0, len(items))
+	for _, item := range items {
+		if object, ok := item.(map[string]any); ok {
+			if tag, _ := object["tag"].(string); tag != "" {
+				tags = append(tags, tag)
+			}
+		}
+	}
+	return tags
+}
+
+func happTemplateEntity(t *testing.T, cfg map[string]any, section, tag string) map[string]any {
+	t.Helper()
+	var items []any
+	switch section {
+	case "outbounds":
+		items, _ = cfg["outbounds"].([]any)
+	case "balancers":
+		routing, _ := cfg["routing"].(map[string]any)
+		items, _ = routing["balancers"].([]any)
+	}
+	for _, item := range items {
+		object, ok := item.(map[string]any)
+		if ok && object["tag"] == tag {
+			return object
+		}
+	}
+	return nil
+}
+
+func happTemplateRules(t *testing.T, cfg map[string]any) []map[string]any {
+	t.Helper()
+	routing, _ := cfg["routing"].(map[string]any)
+	items, _ := routing["rules"].([]any)
+	rules := make([]map[string]any, 0, len(items))
+	for _, item := range items {
+		if object, ok := item.(map[string]any); ok {
+			rules = append(rules, object)
+		}
+	}
+	return rules
+}
+
+func happInboundTags(t *testing.T) []string {
+	t.Helper()
+	inbounds, err := (&InboundService{}).GetAllInbounds()
+	if err != nil {
+		t.Fatalf("list inbounds: %v", err)
+	}
+	tags := make([]string, 0, len(inbounds))
+	for _, inbound := range inbounds {
+		tags = append(tags, inbound.Tag)
+	}
+	return tags
+}
+
+// Applying a feed must materialise its outbounds, balancers, rules, DNS,
+// observatory and inbounds in the panel, and a second apply of unchanged data
+// must not churn any of it.
+func TestHappApplyMaterialisesTheFeed(t *testing.T) {
+	seedHappApplyTest(t)
+	alpha := happTestProfileJSON("Alpha", "UseIP", false)
+	beta := happTestProfileJSON("Beta", "UseIP", false)
+	ids := happProfileIDs(t, alpha, beta)
+	sourceID := seedHappSource(t, []json.RawMessage{alpha, beta}, ids)
+	svc := &HappProfileSubscriptionService{}
+
+	first, err := svc.Apply(sourceID)
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if !first.Changed || first.Outbounds != 6 || first.Balancers != 2 || first.Inbounds != 2 {
+		t.Fatalf("first apply = %+v, want 6 outbounds, 2 balancers, 2 inbounds and a change", first)
+	}
+
+	cfg := happTemplateMap(t)
+	outboundTags := happTemplateTags(t, cfg, "outbounds")
+	for _, want := range []string{"Alpha · proxy", "Beta · proxy", "manual", "direct"} {
+		if !containsString(outboundTags, want) {
+			t.Fatalf("outbounds %v do not contain %q", outboundTags, want)
+		}
+	}
+	if got := happTemplateEntity(t, cfg, "outbounds", "Alpha · BLOCK"); got == nil || got["protocol"] != "blackhole" {
+		t.Fatalf("Alpha · BLOCK outbound = %v", got)
+	}
+	balancer := happTemplateEntity(t, cfg, "balancers", "Alpha · AUTO")
+	if balancer == nil {
+		t.Fatalf("balancers %v do not contain the namespaced AUTO", happTemplateTags(t, cfg, "balancers"))
+	}
+	selector, _ := balancer["selector"].([]any)
+	if len(selector) != 1 || selector[0] != "Alpha · proxy" {
+		t.Fatalf("Alpha · AUTO selector = %v, want [Alpha · proxy]", selector)
+	}
+	if balancer["fallbackTag"] != "Alpha · DIRECT" {
+		t.Fatalf("Alpha · AUTO fallbackTag = %v, want Alpha · DIRECT", balancer["fallbackTag"])
+	}
+
+	rules := happTemplateRules(t, cfg)
+	if len(rules) != 3 {
+		t.Fatalf("rules = %d, want the api rule plus one per profile: %v", len(rules), rules)
+	}
+	if rules[0]["outboundTag"] != "api" {
+		t.Fatalf("first rule = %v, want the panel api rule to stay first", rules[0])
+	}
+	scoped := readInboundTags(rules[1]["inboundTag"])
+	if len(scoped) != 1 || scoped[0] != "Alpha · socks" {
+		t.Fatalf("imported rule scope = %v, want [Alpha · socks]", scoped)
+	}
+
+	dns, _ := cfg["dns"].(map[string]any)
+	if dns == nil || dns["queryStrategy"] != "UseIPv4" {
+		t.Fatalf("dns = %v, want the profile's dns block", cfg["dns"])
+	}
+	burst, _ := cfg["burstObservatory"].(map[string]any)
+	subjects, _ := burst["subjectSelector"].([]any)
+	if len(subjects) != 2 || subjects[0] != "Alpha · proxy" || subjects[1] != "Beta · proxy" {
+		t.Fatalf("burstObservatory subjects = %v", subjects)
+	}
+
+	inbounds, err := (&InboundService{}).GetAllInbounds()
+	if err != nil {
+		t.Fatalf("list inbounds: %v", err)
+	}
+	ports := map[int]string{}
+	for _, inbound := range inbounds {
+		switch inbound.Tag {
+		case "Alpha · socks", "Beta · socks":
+			if inbound.Protocol != model.Mixed {
+				t.Fatalf("%s protocol = %q, want mixed", inbound.Tag, inbound.Protocol)
+			}
+			if other, taken := ports[inbound.Port]; taken {
+				t.Fatalf("%s and %s share port %d", inbound.Tag, other, inbound.Port)
+			}
+			ports[inbound.Port] = inbound.Tag
+		}
+	}
+	if len(ports) != 2 {
+		t.Fatalf("inbound tags = %v, want both profile inbounds", happInboundTags(t))
+	}
+
+	second, err := svc.Apply(sourceID)
+	if err != nil {
+		t.Fatalf("second Apply: %v", err)
+	}
+	if second.Changed {
+		t.Fatalf("second apply reported changes %+v for an unchanged feed", second)
+	}
+	if got := len(happTemplateTags(t, happTemplateMap(t), "outbounds")); got != 9 {
+		t.Fatalf("outbounds after second apply = %d, want 9", got)
+	}
+}
+
+// A refresh must update the entities the source already owns by name, add new
+// ones, and remove only what the provider itself dropped.
+func TestHappApplyUpdatesByNameAndDeletesDroppedEntities(t *testing.T) {
+	seedHappApplyTest(t)
+	alpha := happTestProfileJSON("Alpha", "UseIP", false)
+	beta := happTestProfileJSON("Beta", "UseIP", false)
+	ids := happProfileIDs(t, alpha, beta)
+	sourceID := seedHappSource(t, []json.RawMessage{alpha, beta}, ids)
+	svc := &HappProfileSubscriptionService{}
+	if _, err := svc.Apply(sourceID); err != nil {
+		t.Fatalf("first Apply: %v", err)
+	}
+
+	changedAlpha := happTestProfileJSON("Alpha", "AsIs", true)
+	changedBeta := happTestProfileJSON("Beta", "UseIP", false)
+	if err := database.GetDB().Model(&model.HappProfileSubscription{}).Where("id = ?", sourceID).
+		Update("last_fetched_profiles", string(mustMarshalRaw(t, []json.RawMessage{changedAlpha, changedBeta}))).Error; err != nil {
+		t.Fatalf("store refreshed feed: %v", err)
+	}
+
+	result, err := svc.Apply(sourceID)
+	if err != nil {
+		t.Fatalf("second Apply: %v", err)
+	}
+	if !result.Changed {
+		t.Fatal("a feed whose profile changed must report a change")
+	}
+
+	cfg := happTemplateMap(t)
+	proxy := happTemplateEntity(t, cfg, "outbounds", "Alpha · proxy")
+	settings, _ := proxy["settings"].(map[string]any)
+	if settings["domainStrategy"] != "AsIs" {
+		t.Fatalf("Alpha · proxy was not updated in place: %v", proxy)
+	}
+	if extra := happTemplateEntity(t, cfg, "outbounds", "Alpha · extra"); extra == nil {
+		t.Fatalf("new outbound %q was not created: %v", "Alpha · extra", happTemplateTags(t, cfg, "outbounds"))
+	}
+	if len(happTemplateTags(t, cfg, "outbounds")) != 10 {
+		t.Fatalf("outbounds = %d, want 10 after the new node: %v", len(happTemplateTags(t, cfg, "outbounds")), happTemplateTags(t, cfg, "outbounds"))
+	}
+}
+
+// Removing a source must take back exactly what it created.
+func TestHappDeleteRemovesOnlyOwnedEntities(t *testing.T) {
+	seedHappApplyTest(t)
+	alpha := happTestProfileJSON("Alpha", "UseIP", false)
+	ids := happProfileIDs(t, alpha)
+	sourceID := seedHappSource(t, []json.RawMessage{alpha}, ids)
+	svc := &HappProfileSubscriptionService{}
+	if _, err := svc.Apply(sourceID); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if err := svc.Delete(sourceID); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+
+	cfg := happTemplateMap(t)
+	tags := happTemplateTags(t, cfg, "outbounds")
+	if containsString(tags, "Alpha · proxy") || containsString(tags, "Alpha · DIRECT") {
+		t.Fatalf("owned outbounds survived the delete: %v", tags)
+	}
+	for _, keep := range []string{"manual", "direct", "blocked"} {
+		if !containsString(tags, keep) {
+			t.Fatalf("outbound %q was removed although this source never owned it: %v", keep, tags)
+		}
+	}
+	if balancers := happTemplateTags(t, cfg, "balancers"); len(balancers) != 0 {
+		t.Fatalf("balancers survived the delete: %v", balancers)
+	}
+	inboundTags := happInboundTags(t)
+	if containsString(inboundTags, "Alpha · socks") {
+		t.Fatalf("owned inbound survived the delete: %v", inboundTags)
+	}
+	if !containsString(inboundTags, "manual-in") {
+		t.Fatalf("manual inbound was removed: %v", inboundTags)
+	}
+	var rows int64
+	database.GetDB().Model(&model.HappProfileSubscription{}).Where("id = ?", sourceID).Count(&rows)
+	if rows != 0 {
+		t.Fatalf("source row count = %d, want 0", rows)
+	}
+}
+
+// A disabled source is inert: nothing is applied and an explicit apply is refused.
+func TestHappDisabledSourceIsNotApplied(t *testing.T) {
+	seedHappApplyTest(t)
+	alpha := happTestProfileJSON("Alpha", "UseIP", false)
+	ids := happProfileIDs(t, alpha)
+	sourceID := seedHappSource(t, []json.RawMessage{alpha}, ids)
+	database.GetDB().Model(&model.HappProfileSubscription{}).Where("id = ?", sourceID).Update("enabled", false)
+
+	if _, err := (&HappProfileSubscriptionService{}).Apply(sourceID); err == nil {
+		t.Fatal("Apply on a disabled source returned no error")
+	}
+	cfg := happTemplateMap(t)
+	if containsString(happTemplateTags(t, cfg, "outbounds"), "Alpha · proxy") {
+		t.Fatalf("a disabled source still reached the template: %v", happTemplateTags(t, cfg, "outbounds"))
+	}
+}
+
+func TestHappPlanReportsWithoutWriting(t *testing.T) {
+	seedHappApplyTest(t)
+	alpha := happTestProfileJSON("Alpha", "UseIP", false)
+	beta := happTestProfileJSON("Beta", "UseIP", true)
+	ids := happProfileIDs(t, alpha, beta)
+	sourceID := seedHappSource(t, []json.RawMessage{alpha, beta}, ids)
+
+	summary, err := (&HappProfileSubscriptionService{}).Plan(sourceID)
+	if err != nil {
+		t.Fatalf("Plan: %v", err)
+	}
+	if summary.Outbounds != 7 || summary.Balancers != 2 || summary.Inbounds != 2 || summary.Rules != 2 {
+		t.Fatalf("plan summary = %+v", summary)
+	}
+	if got := happInboundTags(t); len(got) != 1 || got[0] != "manual-in" {
+		t.Fatalf("Plan created inbounds: %v", got)
+	}
+	cfg := happTemplateMap(t)
+	if containsString(happTemplateTags(t, cfg, "outbounds"), "Alpha · proxy") {
+		t.Fatalf("Plan wrote to the template: %v", happTemplateTags(t, cfg, "outbounds"))
+	}
+}
+
+func happProfileIDs(t *testing.T, profiles ...json.RawMessage) []string {
+	t.Helper()
+	infos, err := inspectHappProfiles(profiles)
+	if err != nil {
+		t.Fatalf("inspectHappProfiles: %v", err)
+	}
+	ids := make([]string, 0, len(infos))
+	for _, info := range infos {
+		ids = append(ids, info.ID)
+	}
+	return ids
+}
+
+func mustMarshalRaw(t *testing.T, value any) []byte {
+	t.Helper()
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	return encoded
+}

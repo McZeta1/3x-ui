@@ -9,6 +9,7 @@ import {
   Modal,
   Popconfirm,
   Space,
+  Spin,
   Switch,
   Table,
   Tag,
@@ -20,8 +21,10 @@ import {
   DeleteOutlined,
   EyeOutlined,
   PlusOutlined,
+  ProfileOutlined,
   ReloadOutlined,
   SaveOutlined,
+  ThunderboltOutlined,
   WarningOutlined,
 } from '@ant-design/icons';
 import { HttpUtil } from '@/utils';
@@ -46,11 +49,39 @@ interface HappProfileSource {
   profiles: HappProfileInfo[];
   lastUpdated: number;
   lastError: string;
+  lastApplied: number;
+  lastApplyError: string;
+  appliedOutbounds: number;
+  appliedBalancers: number;
+  appliedRules: number;
+  appliedInbounds: number;
+}
+
+interface HappPlanSummary {
+  outbounds: number;
+  balancers: number;
+  rules: number;
+  inbounds: number;
+  outboundTags: string[];
+  balancerTags: string[];
+  inboundTags: string[];
+  warnings?: string[];
+}
+
+interface HappApplyResult {
+  outbounds: number;
+  balancers: number;
+  rules: number;
+  inbounds: number;
+  deleted: number;
+  changed: boolean;
+  warnings?: string[];
 }
 
 interface HappProfilesManagerProps {
   open: boolean;
   onClose: () => void;
+  onApplied?: () => void;
 }
 
 // HttpUtil sends form-urlencoded by default.
@@ -137,13 +168,50 @@ function ProfileSelection({
   );
 }
 
-export default function HappProfilesManager({ open, onClose }: HappProfilesManagerProps) {
+function TagList({ label, values }: { label: string; values: string[] }) {
+  if (values.length === 0) {
+    return null;
+  }
+
+  return (
+    <div>
+      <Typography.Text strong>
+        {label} ({values.length})
+      </Typography.Text>
+      <div
+        style={{
+          maxHeight: 160,
+          overflow: 'auto',
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: 4,
+          marginTop: 4,
+        }}
+      >
+        {values.map((value) => (
+          <Tag key={value} style={{ marginInlineEnd: 0 }}>
+            {value}
+          </Tag>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export default function HappProfilesManager({
+  open,
+  onClose,
+  onApplied,
+}: HappProfilesManagerProps) {
   const [messageApi, messageContextHolder] = message.useMessage();
   const [sources, setSources] = useState<HappProfileSource[]>([]);
   const [loading, setLoading] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const [creating, setCreating] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [planSource, setPlanSource] = useState<HappProfileSource | null>(null);
+  const [plan, setPlan] = useState<HappPlanSummary | null>(null);
+  const [planLoading, setPlanLoading] = useState(false);
   const [previewProfiles, setPreviewProfiles] = useState<HappProfileInfo[]>([]);
   const [selectedPreviewIds, setSelectedPreviewIds] = useState<string[]>([]);
   const [remark, setRemark] = useState('');
@@ -180,6 +248,13 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
   useEffect(() => {
     if (open) void loadSources();
   }, [open, loadSources]);
+
+  // Every source mutation can rewrite the panel's Xray template, so the
+  // Outbounds tab must re-read it once the modal is done.
+  const reloadAfterMutation = useCallback(async () => {
+    await loadSources();
+    onApplied?.();
+  }, [loadSources, onApplied]);
 
   function previewBody() {
     return { url, userAgent, xHwid, allowPrivate, allowInsecure };
@@ -253,7 +328,7 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
         setXHwid('');
         setPreviewProfiles([]);
         setSelectedPreviewIds([]);
-        await loadSources();
+        await reloadAfterMutation();
       } else {
         messageApi.error(response?.msg || 'Failed to add Happ JSON source');
       }
@@ -277,7 +352,7 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
     }
 
     messageApi.success('Profile selection saved');
-    await loadSources();
+    await reloadAfterMutation();
   }
 
   async function toggleSource(source: HappProfileSource, enabled: boolean) {
@@ -291,7 +366,7 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
       );
 
       if (response?.success) {
-        await loadSources();
+        await reloadAfterMutation();
       } else {
         messageApi.error(response?.msg || 'Failed to update source');
       }
@@ -314,7 +389,7 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
 
       if (response?.success) {
         messageApi.success('Source refreshed');
-        await loadSources();
+        await reloadAfterMutation();
       } else {
         messageApi.error(response?.msg || 'Failed to refresh source');
       }
@@ -337,12 +412,64 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
 
       if (response?.success) {
         messageApi.success('Source deleted');
-        await loadSources();
+        await reloadAfterMutation();
       } else {
         messageApi.error(response?.msg || 'Failed to delete source');
       }
     } catch {
       messageApi.error('Failed to delete source');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function previewPlan(source: HappProfileSource) {
+    setPlanSource(source);
+    setPlan(null);
+    setPlanLoading(true);
+
+    try {
+      const response = await HttpUtil.post<HappPlanSummary>(
+        `/panel/api/xray/happ-profiles/${source.id}/plan`,
+        undefined,
+        { silent: true },
+      );
+
+      if (response?.success && response.obj) {
+        setPlan(response.obj);
+      } else {
+        messageApi.error(response?.msg || 'Failed to build the apply plan');
+      }
+    } catch {
+      messageApi.error('Failed to build the apply plan');
+    } finally {
+      setPlanLoading(false);
+    }
+  }
+
+  async function applySource(source: HappProfileSource) {
+    setBusyId(source.id);
+
+    try {
+      const response = await HttpUtil.post<HappApplyResult>(
+        `/panel/api/xray/happ-profiles/${source.id}/apply`,
+        undefined,
+        { silent: true },
+      );
+
+      if (response?.success && response.obj) {
+        const applied = response.obj;
+        messageApi.success(
+          applied.changed
+            ? `Applied: ${applied.outbounds} outbounds, ${applied.balancers} balancers, ${applied.rules} rules, ${applied.inbounds} inbounds`
+            : 'Panel already matches this source; nothing to update',
+        );
+        await reloadAfterMutation();
+      } else {
+        messageApi.error(response?.msg || 'Failed to apply Happ profiles');
+      }
+    } catch {
+      messageApi.error('Failed to apply Happ profiles');
     } finally {
       setBusyId(null);
     }
@@ -365,7 +492,7 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
             type="info"
             showIcon
             message="Import complete Xray profiles"
-            description="Enter the provider URL and, when required, the same User-Agent and X-HWID that the Happ client sends. Preview profiles downloads the provider JSON and lists available profiles; it does not save the source. Select profiles, then click Save subscription. The Save subscription button stays visible but is enabled only after a successful preview and profile selection. Reload only rereads sources already saved in this panel; the refresh icon on a source fetches its JSON from the provider again."
+            description="Enter the provider URL and, when required, the same User-Agent and X-HWID that the Happ client sends. Preview profiles downloads the provider JSON and lists available profiles; it does not save the source. Select profiles, then click Save subscription: the selected profiles are applied to the panel immediately — their outbounds, balancers, routing rules, DNS and observatory keep the profile name as a prefix, and their listeners are created as inbounds — and every later refresh updates those entities by name, deleting only what the provider itself dropped. Use Preview plan to inspect the mapping before it is written."
           />
 
           <Form layout="vertical" size="small">
@@ -548,6 +675,14 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
                       >
                         {source.url}
                       </Typography.Text>
+                      {source.lastApplyError && (
+                        <Typography.Text
+                          type="danger"
+                          style={{ display: 'block', fontSize: 11, wordBreak: 'break-word' }}
+                        >
+                          Apply failed: {source.lastApplyError}
+                        </Typography.Text>
+                      )}
                     </div>
                   ),
                 },
@@ -556,6 +691,29 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
                   align: 'center',
                   render: (_: unknown, source) =>
                     `${source.selectedProfileIds.length}/${source.profiles.length}`,
+                },
+                {
+                  title: 'Applied',
+                  align: 'center',
+                  render: (_: unknown, source) => {
+                    const total =
+                      source.appliedOutbounds + source.appliedBalancers + source.appliedInbounds;
+
+                    if (total === 0) {
+                      return <Typography.Text type="secondary">Not applied</Typography.Text>;
+                    }
+
+                    return (
+                      <Tooltip
+                        title={`${source.appliedOutbounds} outbounds · ${source.appliedBalancers} balancers · ${source.appliedRules} rules · ${source.appliedInbounds} inbounds — last applied ${new Date(source.lastApplied * 1000).toLocaleString()}`}
+                      >
+                        <Tag color="green">
+                          {source.appliedOutbounds} out · {source.appliedBalancers} bal ·{' '}
+                          {source.appliedInbounds} in
+                        </Tag>
+                      </Tooltip>
+                    );
+                  },
                 },
                 {
                   title: 'Last update',
@@ -579,6 +737,31 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
                   title: 'Actions',
                   render: (_: unknown, source) => (
                     <Space size="small">
+                      <Tooltip title="Preview the panel entities this source would create or update.">
+                        <Button
+                          size="small"
+                          icon={<ProfileOutlined aria-hidden />}
+                          loading={planLoading && planSource?.id === source.id}
+                          onClick={() => previewPlan(source)}
+                        />
+                      </Tooltip>
+
+                      <Popconfirm
+                        title="Apply this source to the panel?"
+                        description={`Creates or updates the entities of ${source.selectedProfileIds.length} selected profile(s) and removes what the provider dropped.`}
+                        okText="Apply"
+                        cancelText="Cancel"
+                        onConfirm={() => applySource(source)}
+                      >
+                        <Button
+                          size="small"
+                          type="primary"
+                          icon={<ThunderboltOutlined aria-hidden />}
+                          loading={busyId === source.id}
+                          disabled={!source.enabled || source.selectedProfileIds.length === 0}
+                        />
+                      </Popconfirm>
+
                       <Tooltip
                         title={
                           source.lastError
@@ -619,6 +802,77 @@ export default function HappProfilesManager({ open, onClose }: HappProfilesManag
               ]}
             />
           </div>
+        </Space>
+      </Modal>
+
+      <Modal
+        title={planSource ? `Apply plan — ${planSource.remark}` : 'Apply plan'}
+        open={planSource !== null}
+        onCancel={() => {
+          setPlanSource(null);
+          setPlan(null);
+        }}
+        width={760}
+        footer={[
+          <Button
+            key="close"
+            onClick={() => {
+              setPlanSource(null);
+              setPlan(null);
+            }}
+          >
+            Close
+          </Button>,
+          <Button
+            key="apply"
+            type="primary"
+            icon={<ThunderboltOutlined aria-hidden />}
+            disabled={!planSource?.enabled}
+            onClick={() => {
+              if (planSource) {
+                void applySource(planSource).then(() => {
+                  setPlanSource(null);
+                  setPlan(null);
+                });
+              }
+            }}
+          >
+            Apply now
+          </Button>,
+        ]}
+      >
+        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+          {planLoading && <Spin />}
+
+          {plan && (
+            <>
+              <Space wrap>
+                <Tag color="blue">{plan.outbounds} outbounds</Tag>
+                <Tag color="purple">{plan.balancers} balancers</Tag>
+                <Tag color="cyan">{plan.rules} routing rules</Tag>
+                <Tag color="green">{plan.inbounds} inbounds</Tag>
+              </Space>
+
+              {plan.warnings && plan.warnings.length > 0 && (
+                <Alert
+                  type="warning"
+                  showIcon
+                  message={`${plan.warnings.length} item(s) cannot be imported`}
+                  description={
+                    <div style={{ maxHeight: 140, overflow: 'auto' }}>
+                      {plan.warnings.map((warning) => (
+                        <div key={warning}>{warning}</div>
+                      ))}
+                    </div>
+                  }
+                />
+              )}
+
+              <TagList label="Outbounds" values={plan.outboundTags} />
+              <TagList label="Balancers" values={plan.balancerTags} />
+              <TagList label="Inbounds" values={plan.inboundTags} />
+            </>
+          )}
         </Space>
       </Modal>
     </>

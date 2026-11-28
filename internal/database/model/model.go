@@ -1561,28 +1561,31 @@ type OutboundSubscription struct {
 	OutboundCount        int    `json:"outboundCount" gorm:"-"`
 }
 
-
 // HappProfileSubscription stores a remote array of complete Xray client
-// configurations. Unlike OutboundSubscription, these documents are never
-// merged into the panel's own Xray process; selected profiles are delivered
-// unchanged to Happ clients.
+// configurations. Selected profiles are delivered unchanged to Happ clients and
+// applied to the panel's own template as one namespaced set of entities.
 type HappProfileSubscription struct {
-	Id                   int    `json:"id" gorm:"primaryKey;autoIncrement"`
-	Remark               string `json:"remark"`
-	Url                  string `json:"url"`
-	UserAgent            string `json:"userAgent"`
-	XHwid                string `json:"xHwid" gorm:"column:x_hwid"`
-	Enabled              bool   `json:"enabled" gorm:"default:true"`
-	AllowPrivate         bool   `json:"allowPrivate" gorm:"default:false"`
-	AllowInsecure        bool   `json:"allowInsecure" gorm:"default:false"`
-	UpdateInterval       int    `json:"updateInterval" gorm:"default:3600"`
-	SelectedProfileIDs   string `json:"-" gorm:"type:text"`
-	LastFetchedProfiles  string `json:"-" gorm:"type:text"`
-	LastUpdated          int64  `json:"lastUpdated"`
-	LastAttempt          int64  `json:"lastAttempt"`
-	LastError            string `json:"lastError" gorm:"type:text"`
-	CreatedAt            int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
-	UpdatedAt            int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
+	Id                  int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	Remark              string `json:"remark"`
+	Url                 string `json:"url"`
+	UserAgent           string `json:"userAgent"`
+	XHwid               string `json:"xHwid" gorm:"column:x_hwid"`
+	Enabled             bool   `json:"enabled" gorm:"default:true"`
+	AllowPrivate        bool   `json:"allowPrivate" gorm:"default:false"`
+	AllowInsecure       bool   `json:"allowInsecure" gorm:"default:false"`
+	UpdateInterval      int    `json:"updateInterval" gorm:"default:3600"`
+	SelectedProfileIDs  string `json:"-" gorm:"type:text"`
+	LastFetchedProfiles string `json:"-" gorm:"type:text"`
+	LastUpdated         int64  `json:"lastUpdated"`
+	LastAttempt         int64  `json:"lastAttempt"`
+	LastError           string `json:"lastError" gorm:"type:text"`
+	// ApplyState records the panel entities this source owns, so a refresh can
+	// update them in place and remove only what the provider itself dropped.
+	ApplyState     string `json:"-" gorm:"type:text;column:apply_state"`
+	LastApplied    int64  `json:"lastApplied" gorm:"column:last_applied"`
+	LastApplyError string `json:"lastApplyError" gorm:"type:text;column:last_apply_error"`
+	CreatedAt      int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
+	UpdatedAt      int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
 }
 
 // SubBalancer is one extra JSON-subscription config document whose members are

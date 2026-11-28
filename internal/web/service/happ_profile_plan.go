@@ -1,0 +1,745 @@
+package service
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+)
+
+// happProfileTagSeparator joins a profile's remark with the entity name it owns,
+// so every imported outbound, balancer and inbound stays attributable on sight.
+const happProfileTagSeparator = " · "
+
+// happProfileConfig is one complete Xray client document from a Happ JSON feed.
+// The raw sections are kept verbatim: applying a profile must not drop keys the
+// panel has no dedicated field for.
+type happProfileConfig struct {
+	Remarks          string
+	Inbounds         []happInboundSpec
+	Outbounds        []happOutboundSpec
+	Balancers        []happBalancerSpec
+	Rules            []map[string]any
+	DNS              json.RawMessage
+	BurstObservatory json.RawMessage
+	Observatory      json.RawMessage
+	DomainStrategy   string
+	DomainMatcher    string
+}
+
+type happInboundSpec struct {
+	Tag            string
+	Protocol       string
+	Listen         string
+	Port           int
+	Settings       json.RawMessage
+	StreamSettings json.RawMessage
+	Sniffing       json.RawMessage
+}
+
+type happOutboundSpec struct {
+	Tag      string
+	Protocol string
+	Raw      json.RawMessage
+}
+
+type happBalancerSpec struct {
+	Tag         string
+	Selector    []string
+	FallbackTag string
+	Raw         json.RawMessage
+}
+
+// happPlan is the fully namespaced set of panel entities one source's selected
+// profiles map onto. It is pure data so a preview and an apply share one path.
+type happPlan struct {
+	Outbounds        []happPlannedOutbound
+	Balancers        []happPlannedBalancer
+	Rules            []happPlannedRule
+	Inbounds         []happPlannedInbound
+	DNS              json.RawMessage
+	BurstObservatory json.RawMessage
+	Observatory      json.RawMessage
+	DomainStrategy   string
+	DomainMatcher    string
+	Warnings         []string
+}
+
+type happPlannedOutbound struct {
+	Tag string
+	Raw json.RawMessage
+}
+
+type happPlannedBalancer struct {
+	Tag string
+	Raw json.RawMessage
+}
+
+type happPlannedRule struct {
+	Hash string
+	Rule map[string]any
+}
+
+type happPlannedInbound struct {
+	Tag        string
+	Remark     string
+	Protocol   model.Protocol
+	Listen     string
+	Port       int
+	Settings   string
+	Sniffing   string
+	SourceTag  string
+	SourcePort int
+}
+
+// parseHappProfile extracts every section the panel can apply from one profile.
+func parseHappProfile(raw json.RawMessage) (*happProfileConfig, error) {
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &doc); err != nil || doc == nil {
+		return nil, errors.New("profile is not a JSON object")
+	}
+	cfg := &happProfileConfig{
+		DNS:              doc["dns"],
+		BurstObservatory: doc["burstObservatory"],
+		Observatory:      doc["observatory"],
+	}
+	if rawRemarks, ok := doc["remarks"]; ok {
+		if err := json.Unmarshal(rawRemarks, &cfg.Remarks); err != nil {
+			return nil, errors.New("profile remarks is not a string")
+		}
+	}
+	cfg.Remarks = strings.TrimSpace(cfg.Remarks)
+	if cfg.Remarks == "" {
+		return nil, errors.New("profile has no remarks")
+	}
+
+	var inbounds []json.RawMessage
+	if rawInbounds, ok := doc["inbounds"]; ok {
+		if err := json.Unmarshal(rawInbounds, &inbounds); err != nil {
+			return nil, fmt.Errorf("profile %q: inbounds is not an array: %w", cfg.Remarks, err)
+		}
+	}
+	for i, rawInbound := range inbounds {
+		spec, err := parseHappInbound(rawInbound)
+		if err != nil {
+			return nil, fmt.Errorf("profile %q: inbound %d: %w", cfg.Remarks, i+1, err)
+		}
+		cfg.Inbounds = append(cfg.Inbounds, spec)
+	}
+
+	var outbounds []json.RawMessage
+	if rawOutbounds, ok := doc["outbounds"]; ok {
+		if err := json.Unmarshal(rawOutbounds, &outbounds); err != nil {
+			return nil, fmt.Errorf("profile %q: outbounds is not an array: %w", cfg.Remarks, err)
+		}
+	}
+	for i, rawOutbound := range outbounds {
+		spec, err := parseHappOutbound(rawOutbound)
+		if err != nil {
+			return nil, fmt.Errorf("profile %q: outbound %d: %w", cfg.Remarks, i+1, err)
+		}
+		cfg.Outbounds = append(cfg.Outbounds, spec)
+	}
+
+	var routing map[string]json.RawMessage
+	if rawRouting, ok := doc["routing"]; ok && len(rawRouting) > 0 {
+		if err := json.Unmarshal(rawRouting, &routing); err != nil {
+			return nil, fmt.Errorf("profile %q: routing is not an object: %w", cfg.Remarks, err)
+		}
+	}
+	if rawRules, ok := routing["rules"]; ok {
+		var rules []json.RawMessage
+		if err := json.Unmarshal(rawRules, &rules); err != nil {
+			return nil, fmt.Errorf("profile %q: routing.rules is not an array: %w", cfg.Remarks, err)
+		}
+		for i, rawRule := range rules {
+			var rule map[string]any
+			if err := json.Unmarshal(rawRule, &rule); err != nil || rule == nil {
+				return nil, fmt.Errorf("profile %q: routing rule %d is not an object", cfg.Remarks, i+1)
+			}
+			cfg.Rules = append(cfg.Rules, rule)
+		}
+	}
+	if rawBalancers, ok := routing["balancers"]; ok {
+		var balancers []json.RawMessage
+		if err := json.Unmarshal(rawBalancers, &balancers); err != nil {
+			return nil, fmt.Errorf("profile %q: routing.balancers is not an array: %w", cfg.Remarks, err)
+		}
+		for i, rawBalancer := range balancers {
+			spec, err := parseHappBalancer(rawBalancer)
+			if err != nil {
+				return nil, fmt.Errorf("profile %q: balancer %d: %w", cfg.Remarks, i+1, err)
+			}
+			cfg.Balancers = append(cfg.Balancers, spec)
+		}
+	}
+	if err := json.Unmarshal(routing["domainStrategy"], &cfg.DomainStrategy); err != nil {
+		cfg.DomainStrategy = ""
+	}
+	if err := json.Unmarshal(routing["domainMatcher"], &cfg.DomainMatcher); err != nil {
+		cfg.DomainMatcher = ""
+	}
+	return cfg, nil
+}
+
+func parseHappInbound(raw json.RawMessage) (happInboundSpec, error) {
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &doc); err != nil || doc == nil {
+		return happInboundSpec{}, errors.New("inbound is not an object")
+	}
+	spec := happInboundSpec{
+		Settings:       doc["settings"],
+		StreamSettings: doc["streamSettings"],
+		Sniffing:       doc["sniffing"],
+	}
+	_ = json.Unmarshal(doc["tag"], &spec.Tag)
+	_ = json.Unmarshal(doc["protocol"], &spec.Protocol)
+	_ = json.Unmarshal(doc["listen"], &spec.Listen)
+	spec.Tag = strings.TrimSpace(spec.Tag)
+	spec.Protocol = strings.TrimSpace(spec.Protocol)
+	spec.Listen = strings.TrimSpace(spec.Listen)
+	if spec.Protocol == "" {
+		return happInboundSpec{}, errors.New("inbound has no protocol")
+	}
+	if rawPort, ok := doc["port"]; ok {
+		port, err := happJSONPort(rawPort)
+		if err != nil {
+			return happInboundSpec{}, err
+		}
+		spec.Port = port
+	}
+	return spec, nil
+}
+
+func parseHappOutbound(raw json.RawMessage) (happOutboundSpec, error) {
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &doc); err != nil || doc == nil {
+		return happOutboundSpec{}, errors.New("outbound is not an object")
+	}
+	spec := happOutboundSpec{Raw: raw}
+	_ = json.Unmarshal(doc["tag"], &spec.Tag)
+	_ = json.Unmarshal(doc["protocol"], &spec.Protocol)
+	spec.Tag = strings.TrimSpace(spec.Tag)
+	spec.Protocol = strings.TrimSpace(spec.Protocol)
+	if spec.Tag == "" {
+		return happOutboundSpec{}, errors.New("outbound has no tag")
+	}
+	if spec.Protocol == "" {
+		return happOutboundSpec{}, errors.New("outbound has no protocol")
+	}
+	return spec, nil
+}
+
+func parseHappBalancer(raw json.RawMessage) (happBalancerSpec, error) {
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &doc); err != nil || doc == nil {
+		return happBalancerSpec{}, errors.New("balancer is not an object")
+	}
+	spec := happBalancerSpec{Raw: raw}
+	_ = json.Unmarshal(doc["tag"], &spec.Tag)
+	_ = json.Unmarshal(doc["fallbackTag"], &spec.FallbackTag)
+	spec.Tag = strings.TrimSpace(spec.Tag)
+	spec.FallbackTag = strings.TrimSpace(spec.FallbackTag)
+	if spec.Tag == "" {
+		return happBalancerSpec{}, errors.New("balancer has no tag")
+	}
+	if rawSelector, ok := doc["selector"]; ok {
+		var selector []string
+		if err := json.Unmarshal(rawSelector, &selector); err == nil {
+			spec.Selector = selector
+		}
+	}
+	return spec, nil
+}
+
+func happJSONPort(raw json.RawMessage) (int, error) {
+	var port int
+	if err := json.Unmarshal(raw, &port); err == nil {
+		if port < 0 || port > 65535 {
+			return 0, fmt.Errorf("port %d is out of range", port)
+		}
+		return port, nil
+	}
+	var text string
+	if err := json.Unmarshal(raw, &text); err != nil {
+		return 0, errors.New("port is neither a number nor a string")
+	}
+	port, err := strconv.Atoi(strings.TrimSpace(text))
+	if err != nil || port < 0 || port > 65535 {
+		return 0, fmt.Errorf("invalid port %q", text)
+	}
+	return port, nil
+}
+
+// happPanelProtocol maps a profile inbound protocol onto a panel inbound
+// protocol. Xray's "socks" has no panel protocol of its own: the panel's "mixed"
+// inbound is the same server with HTTP added.
+func happPanelProtocol(protocol string) (model.Protocol, bool) {
+	switch strings.ToLower(strings.TrimSpace(protocol)) {
+	case "socks":
+		return model.Mixed, true
+	case "mixed":
+		return model.Mixed, true
+	case "http":
+		return model.HTTP, true
+	case "vless":
+		return model.VLESS, true
+	case "vmess":
+		return model.VMESS, true
+	case "trojan":
+		return model.Trojan, true
+	case "shadowsocks", "ss":
+		return model.Shadowsocks, true
+	case "hysteria", "hysteria2", "hy2":
+		return model.Hysteria, true
+	case "wireguard", "wg":
+		return model.WireGuard, true
+	case "masque":
+		return model.MASQUE, true
+	case "tuic":
+		return model.TUIC, true
+	default:
+		return "", false
+	}
+}
+
+// happSupportedOutboundProtocol is the set of protocols the panel's Xray
+// template may carry; anything else is a client-only pseudo-protocol.
+func happSupportedOutboundProtocol(protocol string) bool {
+	switch strings.ToLower(strings.TrimSpace(protocol)) {
+	case "freedom", "blackhole", "dns", "loopback", "vless", "vmess", "trojan",
+		"shadowsocks", "socks", "http", "wireguard", "hysteria", "masque", "amneziawg":
+		return true
+	default:
+		return false
+	}
+}
+
+// buildHappPlan namespaces every selected profile and rewrites the references
+// inside it, so profiles that share tags (proxy, AUTO, DIRECT) can coexist.
+func buildHappPlan(profiles []*happProfileConfig) (*happPlan, error) {
+	if len(profiles) == 0 {
+		return nil, errors.New("no Happ profiles selected")
+	}
+	plan := &happPlan{}
+	usedPrefixes := make(map[string]bool, len(profiles))
+	seenOutbounds := make(map[string]bool)
+	seenBalancers := make(map[string]bool)
+	seenInbounds := make(map[string]bool)
+	var burstSubjects, observatorySubjects []string
+	var burstBase, observatoryBase json.RawMessage
+
+	for _, profile := range profiles {
+		prefix := happProfilePrefix(profile.Remarks, usedPrefixes)
+		warn := plan.warn
+
+		inboundTags := make(map[string]string, len(profile.Inbounds))
+		outboundTags := make(map[string]string, len(profile.Outbounds))
+		balancerTags := make(map[string]string, len(profile.Balancers))
+
+		for _, spec := range profile.Inbounds {
+			protocol, ok := happPanelProtocol(spec.Protocol)
+			if !ok {
+				warn("%s: inbound %q has no panel protocol, skipped", profile.Remarks, spec.Protocol)
+				continue
+			}
+			sourceTag := spec.Tag
+			if sourceTag == "" {
+				sourceTag = strings.ToLower(spec.Protocol) + "-" + strconv.Itoa(spec.Port)
+			}
+			tag := prefix + sourceTag
+			if seenInbounds[tag] {
+				warn("%s: inbound %q repeats an earlier profile, skipped", profile.Remarks, sourceTag)
+				continue
+			}
+			seenInbounds[tag] = true
+			inboundTags[sourceTag] = tag
+			plan.Inbounds = append(plan.Inbounds, happPlannedInbound{
+				Tag:        tag,
+				Remark:     tag,
+				Protocol:   protocol,
+				Listen:     spec.Listen,
+				Port:       spec.Port,
+				Settings:   happInboundSettings(protocol, spec.Settings),
+				Sniffing:   happJSONText(spec.Sniffing),
+				SourceTag:  sourceTag,
+				SourcePort: spec.Port,
+			})
+		}
+
+		for _, spec := range profile.Outbounds {
+			if !happSupportedOutboundProtocol(spec.Protocol) {
+				warn("%s: outbound %q uses client-only protocol %q, skipped", profile.Remarks, spec.Tag, spec.Protocol)
+				continue
+			}
+			tag := prefix + spec.Tag
+			raw, reason := happRewriteOutbound(spec, tag, prefix, inboundTags)
+			if reason != "" {
+				warn("%s: outbound %q skipped: %s", profile.Remarks, spec.Tag, reason)
+				continue
+			}
+			if seenOutbounds[tag] {
+				warn("%s: outbound %q repeats an earlier profile, skipped", profile.Remarks, spec.Tag)
+				continue
+			}
+			seenOutbounds[tag] = true
+			outboundTags[spec.Tag] = tag
+			plan.Outbounds = append(plan.Outbounds, happPlannedOutbound{Tag: tag, Raw: raw})
+		}
+
+		for _, spec := range profile.Balancers {
+			tag := prefix + spec.Tag
+			if seenBalancers[tag] {
+				warn("%s: balancer %q repeats an earlier profile, skipped", profile.Remarks, spec.Tag)
+				continue
+			}
+			raw, reason := happRewriteBalancer(spec, tag, prefix, outboundTags, balancerTags)
+			if reason != "" {
+				warn("%s: balancer %q skipped: %s", profile.Remarks, spec.Tag, reason)
+				continue
+			}
+			seenBalancers[tag] = true
+			balancerTags[spec.Tag] = tag
+			plan.Balancers = append(plan.Balancers, happPlannedBalancer{Tag: tag, Raw: raw})
+			for _, selector := range spec.Selector {
+				if !happAnyOutboundHasPrefix(outboundTags, prefix+selector) {
+					warn("%s: balancer %q selector %q matches no imported outbound", profile.Remarks, spec.Tag, selector)
+				}
+			}
+		}
+
+		profileInboundTags := happSortedValues(inboundTags)
+		for _, rule := range profile.Rules {
+			ruleCopy, reason := happRewriteRule(rule, prefix, inboundTags, outboundTags, balancerTags, profileInboundTags)
+			if reason != "" {
+				warn("%s: routing rule skipped: %s", profile.Remarks, reason)
+				continue
+			}
+			hash, err := happRuleHash(ruleCopy)
+			if err != nil {
+				warn("%s: routing rule skipped: %v", profile.Remarks, err)
+				continue
+			}
+			plan.Rules = append(plan.Rules, happPlannedRule{Hash: hash, Rule: ruleCopy})
+		}
+
+		if len(plan.DNS) == 0 {
+			plan.DNS = profile.DNS
+		}
+		if plan.DomainStrategy == "" {
+			plan.DomainStrategy = profile.DomainStrategy
+		}
+		if plan.DomainMatcher == "" {
+			plan.DomainMatcher = profile.DomainMatcher
+		}
+		if len(burstBase) == 0 {
+			burstBase = profile.BurstObservatory
+		}
+		if len(observatoryBase) == 0 {
+			observatoryBase = profile.Observatory
+		}
+		burstSubjects = append(burstSubjects, happObservatoryPreviewSubjects(profile.BurstObservatory, prefix)...)
+		observatorySubjects = append(observatorySubjects, happObservatoryPreviewSubjects(profile.Observatory, prefix)...)
+	}
+
+	plan.BurstObservatory = happObservatoryWithSubjects(burstBase, burstSubjects)
+	plan.Observatory = happObservatoryWithSubjects(observatoryBase, observatorySubjects)
+	return plan, nil
+}
+
+// happProfilePrefix gives each profile a unique tag namespace derived from its
+// remark, so two profiles that reuse the same upstream tags never collide.
+func happProfilePrefix(remarks string, used map[string]bool) string {
+	base := strings.TrimSpace(remarks) + happProfileTagSeparator
+	prefix := base
+	for i := 2; used[prefix]; i++ {
+		prefix = base + strconv.Itoa(i) + happProfileTagSeparator
+	}
+	used[prefix] = true
+	return prefix
+}
+
+func happRewriteOutbound(spec happOutboundSpec, tag, prefix string, inboundTags map[string]string) (json.RawMessage, string) {
+	var outbound map[string]any
+	if err := json.Unmarshal(spec.Raw, &outbound); err != nil || outbound == nil {
+		return nil, "outbound is not an object"
+	}
+	if strings.EqualFold(spec.Protocol, "loopback") {
+		settings, _ := outbound["settings"].(map[string]any)
+		if settings == nil {
+			return nil, "loopback has no settings object"
+		}
+		source, _ := settings["inboundTag"].(string)
+		mapped, ok := inboundTags[source]
+		if !ok {
+			return nil, "loopback targets an inbound the profile does not define"
+		}
+		settings["inboundTag"] = mapped
+	}
+	outbound["tag"] = tag
+	raw, err := json.Marshal(outbound)
+	if err != nil {
+		return nil, "outbound cannot be re-encoded"
+	}
+	return raw, ""
+}
+
+func happRewriteBalancer(spec happBalancerSpec, tag, prefix string, outboundTags, balancerTags map[string]string) (json.RawMessage, string) {
+	if len(spec.Selector) == 0 {
+		return nil, "balancer has no selector"
+	}
+	var balancer map[string]any
+	if err := json.Unmarshal(spec.Raw, &balancer); err != nil || balancer == nil {
+		return nil, "balancer is not an object"
+	}
+	balancer["tag"] = tag
+	selector := make([]any, 0, len(spec.Selector))
+	for _, entry := range spec.Selector {
+		selector = append(selector, prefix+entry)
+	}
+	balancer["selector"] = selector
+	if spec.FallbackTag != "" {
+		switch {
+		case outboundTags[spec.FallbackTag] != "":
+			balancer["fallbackTag"] = outboundTags[spec.FallbackTag]
+		case balancerTags[spec.FallbackTag] != "":
+			balancer["fallbackTag"] = balancerTags[spec.FallbackTag]
+		case happDirectFallback(outboundTags) != "":
+			// The provider falls back to a client-only loopback; server-side the
+			// closest equivalent is that profile's own direct route.
+			balancer["fallbackTag"] = happDirectFallback(outboundTags)
+		default:
+			delete(balancer, "fallbackTag")
+		}
+	}
+	raw, err := json.Marshal(balancer)
+	if err != nil {
+		return nil, "balancer cannot be re-encoded"
+	}
+	return raw, ""
+}
+
+func happDirectFallback(outboundTags map[string]string) string {
+	for _, name := range []string{"DIRECT", "direct"} {
+		if tag := outboundTags[name]; tag != "" {
+			return tag
+		}
+	}
+	return ""
+}
+
+// happRewriteRule scopes a profile's routing rule to that profile's inbounds and
+// points its references at the namespaced entities; a rule that targets
+// something the profile does not import is dropped rather than left dangling.
+func happRewriteRule(rule map[string]any, prefix string, inboundTags, outboundTags, balancerTags map[string]string, profileInboundTags []string) (map[string]any, string) {
+	copyRule, ok := deepCopyJSONObject(rule)
+	if !ok {
+		return nil, "rule cannot be re-encoded"
+	}
+	targetOutbound, hasOutbound := copyRule["outboundTag"].(string)
+	targetBalancer, hasBalancer := copyRule["balancerTag"].(string)
+	switch {
+	case hasOutbound && targetOutbound != "":
+		mapped, ok := outboundTags[targetOutbound]
+		if !ok {
+			if _, isBalancer := balancerTags[targetOutbound]; isBalancer {
+				return nil, fmt.Sprintf("outboundTag %q names a balancer", targetOutbound)
+			}
+			return nil, fmt.Sprintf("outboundTag %q was not imported", targetOutbound)
+		}
+		copyRule["outboundTag"] = mapped
+	case hasBalancer && targetBalancer != "":
+		mapped, ok := balancerTags[targetBalancer]
+		if !ok {
+			return nil, fmt.Sprintf("balancerTag %q was not imported", targetBalancer)
+		}
+		copyRule["balancerTag"] = mapped
+	default:
+		return nil, "rule has no outboundTag or balancerTag"
+	}
+
+	original := readInboundTags(copyRule["inboundTag"])
+	if len(original) == 0 {
+		if len(profileInboundTags) == 0 {
+			return nil, "rule cannot be scoped: the profile imported no inbound"
+		}
+		writeInboundTags(copyRule, profileInboundTags)
+		return copyRule, ""
+	}
+	scoped := make([]string, 0, len(original))
+	for _, source := range original {
+		mapped, ok := inboundTags[source]
+		if !ok {
+			return nil, fmt.Sprintf("inboundTag %q was not imported", source)
+		}
+		scoped = append(scoped, mapped)
+	}
+	writeInboundTags(copyRule, scoped)
+	return copyRule, ""
+}
+
+func happInboundSettings(protocol model.Protocol, raw json.RawMessage) string {
+	if text := happJSONText(raw); text != "" {
+		var settings map[string]any
+		if err := json.Unmarshal(raw, &settings); err == nil && settings != nil {
+			if _, ok := settings["clients"]; !ok && happProtocolNeedsClients(protocol) {
+				settings["clients"] = []any{}
+			}
+			if encoded, err := json.MarshalIndent(settings, "", "  "); err == nil {
+				return string(encoded)
+			}
+		}
+		return text
+	}
+	switch protocol {
+	case model.HTTP:
+		return `{"allowTransparent":false}`
+	case model.Mixed:
+		return `{"auth":"noauth","udp":true}`
+	default:
+		return "{}"
+	}
+}
+
+func happProtocolNeedsClients(protocol model.Protocol) bool {
+	switch protocol {
+	case model.VLESS, model.VMESS, model.Trojan, model.Shadowsocks:
+		return true
+	default:
+		return false
+	}
+}
+
+// happObservatoryWithSubjects keeps the first profile's monitor settings and
+// replaces subjectSelector with the namespaced union: the original entries name
+// provider tags that no longer exist under those names.
+func happObservatoryWithSubjects(base json.RawMessage, subjects []string) json.RawMessage {
+	if len(base) == 0 {
+		return nil
+	}
+	merged := happObservatoryObject(base)
+	if merged == nil {
+		return nil
+	}
+	merged["subjectSelector"] = happSubjectList(subjects)
+	return happMarshalAny(merged)
+}
+
+func happSubjectList(subjects []string) []any {
+	out := make([]any, 0, len(subjects))
+	seen := make(map[string]bool, len(subjects))
+	for _, subject := range subjects {
+		if subject == "" || seen[subject] {
+			continue
+		}
+		seen[subject] = true
+		out = append(out, subject)
+	}
+	return out
+}
+
+func happObservatoryPreviewSubjects(raw json.RawMessage, prefix string) []string {
+	subjects := happObservatorySubjects(raw)
+	out := make([]string, 0, len(subjects))
+	for _, subject := range subjects {
+		out = append(out, prefix+subject)
+	}
+	return out
+}
+
+func happObservatoryObject(raw json.RawMessage) map[string]any {
+	var obj map[string]any
+	if err := json.Unmarshal(raw, &obj); err != nil || obj == nil {
+		return nil
+	}
+	return obj
+}
+
+func happObservatorySubjects(raw json.RawMessage) []string {
+	obj := happObservatoryObject(raw)
+	if obj == nil {
+		return nil
+	}
+	values, _ := obj["subjectSelector"].([]any)
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		if text, ok := value.(string); ok && text != "" {
+			out = append(out, text)
+		}
+	}
+	return out
+}
+
+func (p *happPlan) warn(format string, args ...any) {
+	message := format
+	if len(args) > 0 {
+		message = fmt.Sprintf(format, args...)
+	}
+	for _, existing := range p.Warnings {
+		if existing == message {
+			return
+		}
+	}
+	p.Warnings = append(p.Warnings, message)
+}
+
+func happRuleHash(rule map[string]any) (string, error) {
+	encoded, err := json.Marshal(rule)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(encoded)
+	return hex.EncodeToString(sum[:]), nil
+}
+
+func happAnyOutboundHasPrefix(outboundTags map[string]string, selector string) bool {
+	for _, tag := range outboundTags {
+		if strings.HasPrefix(tag, selector) {
+			return true
+		}
+	}
+	return false
+}
+
+func happSortedValues(values map[string]string) []string {
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		out = append(out, value)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func happJSONText(raw json.RawMessage) string {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || trimmed == "null" {
+		return ""
+	}
+	return trimmed
+}
+
+func happMarshalAny(value any) json.RawMessage {
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return nil
+	}
+	return encoded
+}
+
+func deepCopyJSONObject(value map[string]any) (map[string]any, bool) {
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return nil, false
+	}
+	var copyValue map[string]any
+	if err := json.Unmarshal(encoded, &copyValue); err != nil {
+		return nil, false
+	}
+	return copyValue, true
+}

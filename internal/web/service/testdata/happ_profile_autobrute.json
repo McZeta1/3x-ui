@@ -1,0 +1,1061 @@
+{
+  "dns": {
+    "servers": [
+      "https://8.8.8.8/dns-query",
+      {
+        "address": "https://8.8.8.8/dns-query",
+        "domains": [
+          "geosite:google-play",
+          "geosite:github",
+          "geosite:twitch-ads",
+          "geosite:youtube",
+          "geosite:telegram"
+        ],
+        "skipFallback": true
+      },
+      {
+        "address": "https://77.88.8.8/dns-query",
+        "domains": [
+          "domain:gor.cc",
+          "geosite:private",
+          "geosite:category-ru",
+          "geosite:whitelist",
+          "geosite:microsoft",
+          "geosite:apple",
+          "geosite:epicgames",
+          "geosite:riot",
+          "geosite:escapefromtarkov",
+          "geosite:steam",
+          "geosite:origin",
+          "geosite:twitch",
+          "geosite:pinterest",
+          "geosite:faceit"
+        ],
+        "skipFallback": true
+      }
+    ],
+    "serveStale": false,
+    "disableCache": false,
+    "queryStrategy": "UseIPv4",
+    "useSystemHosts": false,
+    "disableFallback": false,
+    "serveExpiredTTL": 0,
+    "enableParallelQuery": false,
+    "disableFallbackIfMatch": true
+  },
+  "log": {
+    "loglevel": "warning"
+  },
+  "stats": {},
+  "policy": {
+    "levels": {
+      "8": {
+        "connIdle": 300,
+        "handshake": 4,
+        "bufferSize": 1024,
+        "uplinkOnly": 1,
+        "downlinkOnly": 1
+      }
+    },
+    "system": {
+      "statsInboundUplink": false,
+      "statsOutboundUplink": false,
+      "statsInboundDownlink": false,
+      "statsOutboundDownlink": false
+    }
+  },
+  "routing": {
+    "rules": [
+      {
+        "port": 53,
+        "outboundTag": "dns-out"
+      },
+      {
+        "domain": [
+          "geosite:win-spy",
+          "geosite:torrent",
+          "geosite:category-ads"
+        ],
+        "outboundTag": "BLOCK"
+      },
+      {
+        "protocol": [
+          "bittorrent"
+        ],
+        "outboundTag": "BLOCK"
+      },
+      {
+        "port": "6881-6889,51413,21413,17417,37305",
+        "outboundTag": "BLOCK"
+      },
+      {
+        "port": "25,465,587,2525",
+        "network": "tcp",
+        "outboundTag": "BLOCK"
+      },
+      {
+        "inboundTag": [
+          "YT_AUTO_FALLBACK_IN"
+        ],
+        "balancerTag": "AUTO"
+      },
+      {
+        "domain": [
+          "geosite:youtube",
+          "domain:youtube.com",
+          "domain:youtu.be",
+          "domain:googlevideo.com",
+          "domain:ytimg.com",
+          "domain:youtubei.googleapis.com",
+          "domain:youtube.googleapis.com"
+        ],
+        "balancerTag": "YT_AUTO"
+      },
+      {
+        "domain": [
+          "geosite:google-play",
+          "geosite:github",
+          "geosite:twitch-ads",
+          "geosite:telegram"
+        ],
+        "balancerTag": "AUTO"
+      },
+      {
+        "domain": [
+          "domain:gor.cc",
+          "geosite:private",
+          "geosite:category-ru",
+          "geosite:whitelist",
+          "geosite:microsoft",
+          "geosite:apple",
+          "geosite:epicgames",
+          "geosite:riot",
+          "geosite:escapefromtarkov",
+          "geosite:steam",
+          "geosite:origin",
+          "geosite:twitch",
+          "geosite:pinterest",
+          "geosite:faceit"
+        ],
+        "outboundTag": "DIRECT"
+      },
+      {
+        "ip": [
+          "77.88.8.8"
+        ],
+        "port": 443,
+        "outboundTag": "DIRECT"
+      },
+      {
+        "ip": [
+          "8.8.8.8"
+        ],
+        "port": 443,
+        "balancerTag": "AUTO"
+      },
+      {
+        "ip": [
+          "geoip:private",
+          "geoip:direct"
+        ],
+        "outboundTag": "DIRECT"
+      },
+      {
+        "network": "tcp,udp",
+        "balancerTag": "AUTO"
+      }
+    ],
+    "balancers": [
+      {
+        "tag": "AUTO",
+        "selector": [
+          "proxy"
+        ],
+        "strategy": {
+          "type": "leastLoad",
+          "settings": {
+            "maxRTT": "2s",
+            "expected": 1,
+            "baselines": [
+              "400ms",
+              "800ms"
+            ],
+            "tolerance": 0.25
+          }
+        },
+        "fallbackTag": "DIRECT"
+      },
+      {
+        "tag": "YT_AUTO",
+        "selector": [
+          "yt"
+        ],
+        "strategy": {
+          "type": "leastLoad",
+          "settings": {
+            "maxRTT": "2s",
+            "expected": 1,
+            "baselines": [
+              "400ms",
+              "800ms"
+            ],
+            "tolerance": 0.25
+          }
+        },
+        "fallbackTag": "YT_AUTO_FALLBACK"
+      }
+    ],
+    "domainMatcher": "hybrid",
+    "domainStrategy": "IPIfNonMatch"
+  },
+  "inbounds": [
+    {
+      "tag": "socks",
+      "port": 10808,
+      "listen": "127.0.0.1",
+      "protocol": "socks",
+      "settings": {
+        "udp": true,
+        "auth": "noauth",
+        "userLevel": 8
+      },
+      "sniffing": {
+        "enabled": true,
+        "routeOnly": true,
+        "destOverride": [
+          "http",
+          "tls",
+          "quic"
+        ]
+      }
+    },
+    {
+      "tag": "http",
+      "port": 10809,
+      "listen": "127.0.0.1",
+      "protocol": "http",
+      "settings": {
+        "userLevel": 8,
+        "allowTransparent": false
+      },
+      "sniffing": {
+        "enabled": true,
+        "routeOnly": true,
+        "destOverride": [
+          "http",
+          "tls",
+          "quic"
+        ]
+      }
+    }
+  ],
+  "outbounds": [
+    {
+      "tag": "proxy",
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "node-1.example.com",
+            "port": 443,
+            "users": [
+              {
+                "id": "00000000-0000-4000-8000-000000000000",
+                "encryption": "none",
+                "flow": ""
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "xhttp",
+        "xhttpSettings": {
+          "mode": "auto",
+          "host": "",
+          "path": "/media-delivery/storage/content/chunks/",
+          "extra": {
+            "mode": "packet-up",
+            "xmux": {
+              "maxConcurrency": "16-32"
+            },
+            "xPaddingBytes": "100-1000",
+            "scMaxEachPostBytes": 1000000,
+            "scMinPostsIntervalMs": 30
+          }
+        },
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "",
+          "enableSessionResumption": false,
+          "fingerprint": "firefox"
+        },
+        "sockopt": {
+          "tcpNoDelay": true,
+          "tcpUserTimeout": 30000,
+          "tcpKeepAliveIdle": 30,
+          "tcpKeepAliveInterval": 10
+        }
+      }
+    },
+    {
+      "tag": "proxy-2",
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "node-2.example.com",
+            "port": 443,
+            "users": [
+              {
+                "id": "00000000-0000-4000-8000-000000000000",
+                "encryption": "none",
+                "flow": ""
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "xhttp",
+        "xhttpSettings": {
+          "mode": "auto",
+          "host": "",
+          "path": "/media-delivery/storage/content/chunks/",
+          "extra": {
+            "mode": "packet-up",
+            "xmux": {
+              "maxConcurrency": "16-32"
+            },
+            "xPaddingBytes": "100-1000",
+            "scMaxEachPostBytes": 1000000,
+            "scMinPostsIntervalMs": 30
+          }
+        },
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "",
+          "enableSessionResumption": false,
+          "fingerprint": "firefox"
+        },
+        "sockopt": {
+          "tcpNoDelay": true,
+          "tcpUserTimeout": 15000,
+          "tcpKeepAliveIdle": 30,
+          "tcpKeepAliveInterval": 10
+        }
+      }
+    },
+    {
+      "tag": "proxy-3",
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "node-3.example.com",
+            "port": 443,
+            "users": [
+              {
+                "id": "00000000-0000-4000-8000-000000000000",
+                "encryption": "none",
+                "flow": ""
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "xhttp",
+        "xhttpSettings": {
+          "mode": "auto",
+          "host": "",
+          "path": "/media-delivery/storage/content/chunks/",
+          "extra": {
+            "mode": "packet-up",
+            "xmux": {
+              "maxConcurrency": "16-32"
+            },
+            "xPaddingBytes": "100-1000",
+            "scMaxEachPostBytes": 1000000,
+            "scMinPostsIntervalMs": 30
+          }
+        },
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "",
+          "enableSessionResumption": false,
+          "fingerprint": "firefox"
+        },
+        "sockopt": {
+          "tcpNoDelay": true,
+          "tcpUserTimeout": 15000,
+          "tcpKeepAliveIdle": 30,
+          "tcpKeepAliveInterval": 10
+        }
+      }
+    },
+    {
+      "tag": "proxy-4",
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "node-4.example.com",
+            "port": 443,
+            "users": [
+              {
+                "id": "00000000-0000-4000-8000-000000000000",
+                "encryption": "none",
+                "flow": ""
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "grpc",
+        "grpcSettings": {
+          "serviceName": "assets.delivery.Sync",
+          "authority": "",
+          "mode": false
+        },
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "",
+          "enableSessionResumption": false,
+          "fingerprint": "firefox",
+          "alpn": [
+            "h2"
+          ]
+        },
+        "sockopt": {
+          "tcpNoDelay": true,
+          "tcpUserTimeout": 15000,
+          "tcpKeepAliveIdle": 30,
+          "tcpKeepAliveInterval": 10
+        }
+      }
+    },
+    {
+      "tag": "proxy-5",
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "node-5.example.com",
+            "port": 443,
+            "users": [
+              {
+                "id": "00000000-0000-4000-8000-000000000000",
+                "encryption": "none",
+                "flow": ""
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "grpc",
+        "grpcSettings": {
+          "serviceName": "assets.delivery.Sync",
+          "authority": "",
+          "mode": false
+        },
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "",
+          "enableSessionResumption": false,
+          "fingerprint": "firefox",
+          "alpn": [
+            "h2"
+          ]
+        },
+        "sockopt": {
+          "tcpNoDelay": true,
+          "tcpUserTimeout": 15000,
+          "tcpKeepAliveIdle": 30,
+          "tcpKeepAliveInterval": 10
+        }
+      }
+    },
+    {
+      "tag": "proxy-6",
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "node-6.example.com",
+            "port": 443,
+            "users": [
+              {
+                "id": "00000000-0000-4000-8000-000000000000",
+                "encryption": "none",
+                "flow": ""
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "grpc",
+        "grpcSettings": {
+          "serviceName": "assets.delivery.Sync",
+          "authority": "",
+          "mode": false
+        },
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "",
+          "enableSessionResumption": false,
+          "fingerprint": "firefox",
+          "alpn": [
+            "h2"
+          ]
+        },
+        "sockopt": {
+          "tcpNoDelay": true,
+          "tcpUserTimeout": 15000,
+          "tcpKeepAliveIdle": 30,
+          "tcpKeepAliveInterval": 10
+        }
+      }
+    },
+    {
+      "tag": "proxy-7",
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "node-7.example.com",
+            "port": 443,
+            "users": [
+              {
+                "id": "00000000-0000-4000-8000-000000000000",
+                "encryption": "none",
+                "flow": ""
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "xhttp",
+        "xhttpSettings": {
+          "mode": "auto",
+          "host": "",
+          "path": "api/v1/content",
+          "extra": {
+            "mode": "packet-up",
+            "xmux": {
+              "maxConcurrency": "16-32"
+            },
+            "xPaddingBytes": "100-1000",
+            "scMaxEachPostBytes": 1000000,
+            "scMinPostsIntervalMs": 30
+          }
+        },
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "node-7.example.com",
+          "enableSessionResumption": false,
+          "fingerprint": "firefox"
+        },
+        "sockopt": {
+          "tcpNoDelay": true,
+          "tcpUserTimeout": 15000,
+          "tcpKeepAliveIdle": 30,
+          "tcpKeepAliveInterval": 10
+        }
+      }
+    },
+    {
+      "tag": "proxy-8",
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "node-8.example.com",
+            "port": 443,
+            "users": [
+              {
+                "id": "00000000-0000-4000-8000-000000000000",
+                "encryption": "none",
+                "flow": ""
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "xhttp",
+        "xhttpSettings": {
+          "mode": "auto",
+          "host": "",
+          "path": "file-service/uploads/multipart/chunks",
+          "extra": {
+            "mode": "packet-up",
+            "xmux": {
+              "maxConcurrency": "16-32"
+            },
+            "xPaddingBytes": "100-1000",
+            "scMaxEachPostBytes": 1000000,
+            "scMinPostsIntervalMs": 30
+          }
+        },
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "",
+          "enableSessionResumption": false,
+          "fingerprint": "firefox"
+        },
+        "sockopt": {
+          "tcpNoDelay": true,
+          "tcpUserTimeout": 15000,
+          "tcpKeepAliveIdle": 30,
+          "tcpKeepAliveInterval": 10
+        }
+      }
+    },
+    {
+      "tag": "proxy-9",
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "node-9.example.com",
+            "port": 443,
+            "users": [
+              {
+                "id": "00000000-0000-4000-8000-000000000000",
+                "encryption": "none",
+                "flow": ""
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "grpc",
+        "grpcSettings": {
+          "serviceName": "sync-data",
+          "authority": "",
+          "mode": false
+        },
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "node-9.example.com",
+          "enableSessionResumption": false,
+          "fingerprint": "firefox",
+          "alpn": [
+            "h2"
+          ]
+        },
+        "sockopt": {
+          "tcpNoDelay": true,
+          "tcpUserTimeout": 15000,
+          "tcpKeepAliveIdle": 30,
+          "tcpKeepAliveInterval": 10
+        }
+      }
+    },
+    {
+      "tag": "proxy-10",
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "node-10.example.com",
+            "port": 443,
+            "users": [
+              {
+                "id": "00000000-0000-4000-8000-000000000000",
+                "encryption": "none",
+                "flow": ""
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "grpc",
+        "grpcSettings": {
+          "serviceName": "content.delivery.Transfer",
+          "authority": "",
+          "mode": false
+        },
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "node-10.example.com",
+          "enableSessionResumption": false,
+          "fingerprint": "firefox",
+          "alpn": [
+            "h2"
+          ]
+        },
+        "sockopt": {
+          "tcpNoDelay": true,
+          "tcpUserTimeout": 15000,
+          "tcpKeepAliveIdle": 30,
+          "tcpKeepAliveInterval": 10
+        }
+      }
+    },
+    {
+      "tag": "proxy-11",
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "node-11.example.com",
+            "port": 443,
+            "users": [
+              {
+                "id": "00000000-0000-4000-8000-000000000000",
+                "encryption": "none",
+                "flow": ""
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "grpc",
+        "grpcSettings": {
+          "serviceName": "storage.gateway.Transfer",
+          "authority": "",
+          "mode": false
+        },
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "",
+          "enableSessionResumption": false,
+          "fingerprint": "firefox",
+          "alpn": [
+            "h2"
+          ]
+        },
+        "sockopt": {
+          "tcpNoDelay": true,
+          "tcpUserTimeout": 15000,
+          "tcpKeepAliveIdle": 30,
+          "tcpKeepAliveInterval": 10
+        }
+      }
+    },
+    {
+      "tag": "proxy-12",
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "node-12.example.com",
+            "port": 443,
+            "users": [
+              {
+                "id": "00000000-0000-4000-8000-000000000000",
+                "encryption": "none",
+                "flow": ""
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "xhttp",
+        "xhttpSettings": {
+          "mode": "auto",
+          "host": "",
+          "path": "api/speedup",
+          "extra": {
+            "mode": "packet-up",
+            "xmux": {
+              "maxConcurrency": "16-32"
+            },
+            "xPaddingBytes": "100-1000",
+            "scMaxEachPostBytes": 1000000,
+            "scMinPostsIntervalMs": 30
+          }
+        },
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "node-12.example.com",
+          "enableSessionResumption": false,
+          "fingerprint": "firefox"
+        },
+        "sockopt": {
+          "tcpNoDelay": true,
+          "tcpUserTimeout": 15000,
+          "tcpKeepAliveIdle": 30,
+          "tcpKeepAliveInterval": 10
+        }
+      }
+    },
+    {
+      "tag": "proxy-13",
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "node-13.example.com",
+            "port": 443,
+            "users": [
+              {
+                "id": "00000000-0000-4000-8000-000000000000",
+                "encryption": "none",
+                "flow": ""
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "xhttp",
+        "xhttpSettings": {
+          "mode": "auto",
+          "host": "cdn.example.com",
+          "path": "/",
+          "extra": {
+            "xmux": {
+              "cMaxReuseTimes": "64-128",
+              "maxConcurrency": "16-32",
+              "hKeepAlivePeriod": 0,
+              "hMaxRequestTimes": "800-1200",
+              "hMaxReusableSecs": "1800-3600"
+            },
+            "xPaddingBytes": "100-1000"
+          }
+        },
+        "security": "reality",
+        "realitySettings": {
+          "serverName": "node-13.example.com",
+          "publicKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "shortId": "0123456789abcdef",
+          "fingerprint": "chrome"
+        },
+        "sockopt": {
+          "tcpNoDelay": true,
+          "tcpUserTimeout": 15000,
+          "tcpKeepAliveIdle": 30,
+          "tcpKeepAliveInterval": 10
+        }
+      }
+    },
+    {
+      "tag": "proxy-14",
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "node-14.example.com",
+            "port": 443,
+            "users": [
+              {
+                "id": "00000000-0000-4000-8000-000000000000",
+                "encryption": "none",
+                "flow": ""
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "xhttp",
+        "xhttpSettings": {
+          "mode": "auto",
+          "host": "cdn.example.com",
+          "path": "/",
+          "extra": {
+            "xmux": {
+              "cMaxReuseTimes": "64-128",
+              "maxConcurrency": "16-32",
+              "hKeepAlivePeriod": 0,
+              "hMaxRequestTimes": "800-1200",
+              "hMaxReusableSecs": "1800-3600"
+            },
+            "xPaddingBytes": "100-1000"
+          }
+        },
+        "security": "reality",
+        "realitySettings": {
+          "serverName": "node-14.example.com",
+          "publicKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "shortId": "0123456789abcdef",
+          "fingerprint": "chrome"
+        },
+        "sockopt": {
+          "tcpNoDelay": true,
+          "tcpUserTimeout": 15000,
+          "tcpKeepAliveIdle": 30,
+          "tcpKeepAliveInterval": 10
+        }
+      }
+    },
+    {
+      "tag": "yt",
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "node-15.example.com",
+            "port": 443,
+            "users": [
+              {
+                "id": "00000000-0000-4000-8000-000000000000",
+                "encryption": "none",
+                "flow": ""
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "xhttp",
+        "xhttpSettings": {
+          "mode": "auto",
+          "host": "",
+          "path": "/media-delivery/storage/content/chunks/",
+          "extra": {
+            "mode": "packet-up",
+            "xmux": {
+              "maxConcurrency": "16-32"
+            },
+            "xPaddingBytes": "100-1000",
+            "scMaxEachPostBytes": 1000000,
+            "scMinPostsIntervalMs": 30
+          }
+        },
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "node-15.example.com",
+          "enableSessionResumption": false,
+          "fingerprint": "firefox"
+        },
+        "sockopt": {
+          "tcpNoDelay": true,
+          "tcpUserTimeout": 15000,
+          "tcpKeepAliveIdle": 30,
+          "tcpKeepAliveInterval": 10
+        }
+      }
+    },
+    {
+      "tag": "yt-2",
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "node-16.example.com",
+            "port": 443,
+            "users": [
+              {
+                "id": "00000000-0000-4000-8000-000000000000",
+                "encryption": "none",
+                "flow": ""
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "grpc",
+        "grpcSettings": {
+          "serviceName": "assets.delivery.Sync",
+          "authority": "",
+          "mode": false
+        },
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "node-16.example.com",
+          "enableSessionResumption": false,
+          "fingerprint": "firefox",
+          "alpn": [
+            "h2"
+          ]
+        },
+        "sockopt": {
+          "tcpNoDelay": true,
+          "tcpUserTimeout": 15000,
+          "tcpKeepAliveIdle": 30,
+          "tcpKeepAliveInterval": 10
+        }
+      }
+    },
+    {
+      "tag": "yt-3",
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "node-17.example.com",
+            "port": 443,
+            "users": [
+              {
+                "id": "00000000-0000-4000-8000-000000000000",
+                "encryption": "none",
+                "flow": ""
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "grpc",
+        "grpcSettings": {
+          "serviceName": "storage.gateway.Transfer",
+          "authority": "",
+          "mode": false
+        },
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "node-17.example.com",
+          "enableSessionResumption": false,
+          "fingerprint": "firefox",
+          "alpn": [
+            "h2"
+          ]
+        },
+        "sockopt": {
+          "tcpNoDelay": true,
+          "tcpUserTimeout": 15000,
+          "tcpKeepAliveIdle": 30,
+          "tcpKeepAliveInterval": 10
+        }
+      }
+    },
+    {
+      "tag": "YT_AUTO_FALLBACK",
+      "protocol": "loopback",
+      "settings": {
+        "inboundTag": "YT_AUTO_FALLBACK_IN"
+      }
+    },
+    {
+      "tag": "DIRECT",
+      "protocol": "freedom",
+      "settings": {
+        "domainStrategy": "UseIP"
+      }
+    },
+    {
+      "tag": "BLOCK",
+      "protocol": "blackhole"
+    },
+    {
+      "tag": "dns-out",
+      "protocol": "dns"
+    }
+  ],
+  "burstObservatory": {
+    "pingConfig": {
+      "timeout": "5s",
+      "interval": "5m",
+      "sampling": 3,
+      "destination": "https://www.gstatic.com/generate_204"
+    },
+    "subjectSelector": [
+      "proxy",
+      "yt"
+    ]
+  },
+  "remarks": "🇸🇨 Авто · Быстрый ⚡️"
+}

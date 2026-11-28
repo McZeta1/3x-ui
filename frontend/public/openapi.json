@@ -18058,6 +18058,88 @@
         }
       }
     },
+    "/panel/api/xray/happ-profiles/{id}/plan": {
+      "post": {
+        "tags": [
+          "Xray Settings"
+        ],
+        "summary": "Preview the outbounds, balancers, routing rules and inbounds an apply would create or update.",
+        "operationId": "post_panel_api_xray_happ_profiles_id_plan",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/xray/happ-profiles/{id}/apply": {
+      "post": {
+        "tags": [
+          "Xray Settings"
+        ],
+        "summary": "Apply the selected profiles into the panel now: upsert by name, remove what the provider dropped.",
+        "operationId": "post_panel_api_xray_happ_profiles_id_apply",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/panel/api/xray/happ-profiles/{id}/selection": {
       "post": {
         "tags": [
