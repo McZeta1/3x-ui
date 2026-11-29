@@ -143,26 +143,18 @@ func TestBuildHappPlanNamespacesRealProfile(t *testing.T) {
 			}
 		}
 	}
-	if got, want := len(plan.Rules), 12; got != want {
-		t.Fatalf("planned rules = %d, want %d (the fallback-inbound rule cannot be scoped)", got, want)
+	// The provider's client-side rule set is not copied: one catch-all rule per
+	// profile is what keeps a 24-profile config loadable.
+	if got, want := len(plan.Rules), 1; got != want {
+		t.Fatalf("planned rules = %d, want %d (inbound to its own exit)", got, want)
 	}
-	for _, rule := range plan.Rules {
-		tags := readInboundTags(rule.Rule["inboundTag"])
-		if len(tags) == 0 {
-			t.Fatalf("rule %v was imported without an inbound scope", rule.Rule)
-		}
-		for _, tag := range tags {
-			if !inboundTags[tag] {
-				t.Fatalf("rule references %q, which is not one of the profile's panel inbounds", tag)
-			}
-		}
-		target, _ := rule.Rule["balancerTag"].(string)
-		if target == "" {
-			target, _ = rule.Rule["outboundTag"].(string)
-		}
-		if !strings.HasPrefix(target, prefix) {
-			t.Fatalf("rule target %q is not namespaced", target)
-		}
+	rule := plan.Rules[0].Rule
+	scoped := readInboundTags(rule["inboundTag"])
+	if len(scoped) != 1 || !inboundTags[scoped[0]] {
+		t.Fatalf("rule scope = %v, want the profile's inbound", scoped)
+	}
+	if got, want := rule["balancerTag"], prefix+"AUTO"; got != want {
+		t.Fatalf("rule balancerTag = %v, want %v", got, want)
 	}
 	if len(plan.Warnings) == 0 {
 		t.Fatal("dropping the loopback must be reported")
@@ -236,19 +228,6 @@ func TestBuildHappPlanKeepsSharedTagsApart(t *testing.T) {
 	}
 }
 
-// A rule aimed at an outbound the plan dropped must be dropped with the
-// outbound, not left in the routing table pointing at nothing.
-func TestHappRewriteRuleDropsDanglingTargets(t *testing.T) {
-	rule := map[string]any{"type": "field", "domain": []any{"geosite:youtube"}, "outboundTag": "missing"}
-	rewritten, reason := happRewriteRule(rule, "P · ", map[string]string{"socks": "P · socks"}, map[string]string{"proxy": "P · proxy"}, nil, []string{"P · socks"})
-	if reason == "" {
-		t.Fatalf("rewritten rule = %v, want it dropped", rewritten)
-	}
-	if !strings.Contains(reason, "missing") {
-		t.Fatalf("reason = %q, want the missing tag named", reason)
-	}
-}
-
 // The feed ships 24 profiles that all reuse the same tags; the plan must keep
 // every one of them distinct and complete.
 func TestBuildHappPlanScalesToEveryProfileOfTheFeed(t *testing.T) {
@@ -273,7 +252,7 @@ func TestBuildHappPlanScalesToEveryProfileOfTheFeed(t *testing.T) {
 	if got, want := len(plan.Balancers), 48; got != want {
 		t.Fatalf("balancers = %d, want %d", got, want)
 	}
-	if got, want := len(plan.Rules), 288; got != want {
+	if got, want := len(plan.Rules), 24; got != want {
 		t.Fatalf("rules = %d, want %d", got, want)
 	}
 	if got, want := len(plan.Inbounds), 24; got != want {
@@ -390,18 +369,13 @@ func TestBuildHappPlanDropsUnavailableGeodata(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildHappPlan: %v", err)
 	}
-	if got, want := len(plan.Rules), 2; got != want {
+	// The provider's own rules are not imported at all, so no rule can carry a
+	// token the core would abort on; the only rule is the profile's exit.
+	if got, want := len(plan.Rules), 1; got != want {
 		t.Fatalf("rules = %d, want %d: %v", got, want, plan.Rules)
 	}
-	first := plan.Rules[0].Rule
-	domains, _ := first["domain"].([]any)
-	if len(domains) != 1 || domains[0] != "domain:keep.example" {
-		t.Fatalf("first rule domain = %v, want only the plain domain", first["domain"])
-	}
-	second := plan.Rules[1].Rule
-	ips, _ := second["ip"].([]any)
-	if len(ips) != 1 || ips[0] != "geoip:private" {
-		t.Fatalf("second rule ip = %v, want only geoip:private", second["ip"])
+	if got, want := plan.Rules[0].Rule["balancerTag"], "Geo · AUTO"; got != want {
+		t.Fatalf("rule balancerTag = %v, want %v", got, want)
 	}
 
 	var dns struct {

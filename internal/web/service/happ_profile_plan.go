@@ -687,27 +687,20 @@ func buildHappPlan(profiles []*happProfileConfig, opts happPlanOptions) (*happPl
 			}
 		}
 
-		for _, rule := range profile.Rules {
-			filtered, droppedTokens := happFilterRuleGeodata(rule, opts.ValidateTokens)
-			if len(droppedTokens) > 0 {
-				warn("%s: geodata tokens the panel cannot resolve were removed: %s",
-					profile.Remarks, strings.Join(droppedTokens, ", "))
-			}
-			if filtered == nil {
-				warn("%s: a routing rule matched only unavailable geodata and was skipped", profile.Remarks)
-				continue
-			}
-			ruleCopy, reason := happRewriteRule(filtered, prefix, inboundTags, outboundTags, balancerTags, []string{inboundTag})
-			if reason != "" {
-				warn("%s: routing rule skipped: %s", profile.Remarks, reason)
-				continue
-			}
-			hash, err := happRuleHash(ruleCopy)
-			if err != nil {
-				warn("%s: routing rule skipped: %v", profile.Remarks, err)
-				continue
-			}
-			plan.Rules = append(plan.Rules, happPlannedRule{Hash: hash, Rule: ruleCopy})
+		// The provider's rule set is client-side routing: importing its geosite
+		// matchers once per profile makes xray-core take minutes (or die) to
+		// build the routing table. Each profile keeps exactly one rule instead —
+		// its inbound to its own exit.
+		if len(profile.Rules) > 0 {
+			plan.warn("provider routing rules are not imported (replicating their geosite matchers per profile makes xray fail to start); each inbound is routed to its profile's balancer")
+		}
+		rule, reason := happProfileEgressRule(profile, inboundTag, balancerTags, outboundTags)
+		if reason != "" {
+			warn("%s: %s", profile.Remarks, reason)
+		} else if hash, err := happRuleHash(rule); err != nil {
+			warn("%s: routing rule skipped: %v", profile.Remarks, err)
+		} else {
+			plan.Rules = append(plan.Rules, happPlannedRule{Hash: hash, Rule: rule})
 		}
 
 		if len(plan.DNS) == 0 && len(profile.DNS) > 0 {
@@ -826,86 +819,32 @@ func happDirectFallback(outboundTags map[string]string) string {
 	return ""
 }
 
-// happFilterRuleGeodata removes geosite:/geoip: tokens the installed databases
-// cannot resolve. The core refuses to start on any of them, so a rule that had
-// only such matchers is dropped too. A nil validator leaves the rule untouched.
-func happFilterRuleGeodata(rule map[string]any, validate happTokenValidator) (map[string]any, []string) {
-	if validate == nil {
-		return rule, nil
-	}
-	copyRule, ok := deepCopyJSONObject(rule)
-	if !ok {
-		return rule, nil
-	}
-	dropped := make([]string, 0)
-	for _, field := range []string{"domain", "domains"} {
-		dropped = append(dropped, happFilterGeodataField(copyRule, field, false, validate)...)
-	}
-	dropped = append(dropped, happFilterGeodataField(copyRule, "ip", true, validate)...)
-	// Xray resolves sourceIP through geoip: as well.
-	dropped = append(dropped, happFilterGeodataField(copyRule, "sourceIP", true, validate)...)
-	if len(dropped) == 0 {
-		return copyRule, nil
-	}
-	if !happRuleHasMatcher(copyRule) {
-		return nil, dropped
-	}
-	return copyRule, dropped
-}
-
-// happFilterGeodataField rewrites one matcher list in place and reports the
-// tokens it removed.
-func happFilterGeodataField(rule map[string]any, field string, isIP bool, validate happTokenValidator) []string {
-	switch value := rule[field].(type) {
-	case []any:
-		kept := make([]any, 0, len(value))
-		dropped := make([]string, 0)
-		for _, item := range value {
-			token, ok := item.(string)
-			if !ok || !happTokenUnavailable(validate, isIP, token) {
-				kept = append(kept, item)
-				continue
+// happProfileEgressRule sends a profile's inbound to its own exit: the AUTO
+// balancer when the provider defined one, otherwise the first usable balancer,
+// and the primary node when the profile carries no balancer at all.
+func happProfileEgressRule(profile *happProfileConfig, inboundTag string, balancerTags, outboundTags map[string]string) (map[string]any, string) {
+	rule := map[string]any{"type": "field", "inboundTag": []any{inboundTag}}
+	for _, spec := range profile.Balancers {
+		if strings.EqualFold(strings.TrimSpace(spec.Tag), "auto") {
+			if tag := balancerTags[spec.Tag]; tag != "" {
+				rule["balancerTag"] = tag
+				return rule, ""
 			}
-			dropped = append(dropped, token)
-		}
-		if len(dropped) == 0 {
-			return nil
-		}
-		if len(kept) == 0 {
-			delete(rule, field)
-			return dropped
-		}
-		rule[field] = kept
-		return dropped
-	case string:
-		if value == "" || !happTokenUnavailable(validate, isIP, value) {
-			return nil
-		}
-		delete(rule, field)
-		return []string{value}
-	default:
-		return nil
-	}
-}
-
-// happTokenUnavailable reports a token the core would abort on. A missing
-// attribute is not one: the core starts and the rule simply matches nothing.
-func happTokenUnavailable(validate happTokenValidator, isIP bool, token string) bool {
-	for _, issue := range validate(isIP, []string{token}) {
-		if issue.Reason != geodataReasonAttributeMissing {
-			return true
 		}
 	}
-	return false
-}
-
-func happRuleHasMatcher(rule map[string]any) bool {
-	for _, key := range append(append([]string{}, routingMatcherKeys...), "inboundTag") {
-		if hasRoutingMatcherValue(rule[key]) {
-			return true
+	for _, spec := range profile.Balancers {
+		if tag := balancerTags[spec.Tag]; tag != "" {
+			rule["balancerTag"] = tag
+			return rule, ""
 		}
 	}
-	return false
+	if node := happPrimaryNode(profile); node != nil {
+		if tag := outboundTags[node.Tag]; tag != "" {
+			rule["outboundTag"] = tag
+			return rule, ""
+		}
+	}
+	return nil, "no exit was imported for this profile"
 }
 
 // happFilterDNSGeodata removes geosite tokens from dns.servers[].domains; a
@@ -935,12 +874,28 @@ func happFilterDNSGeodata(raw json.RawMessage, validate happTokenValidator) (jso
 			kept = append(kept, object)
 			continue
 		}
-		dropped = append(dropped, happFilterGeodataField(object, "domains", false, validate)...)
-		if _, still := object["domains"]; !still {
+		domains, _ := object["domains"].([]any)
+		remaining := make([]any, 0, len(domains))
+		removed := 0
+		for _, item := range domains {
+			token, _ := item.(string)
+			if token != "" && happTokenUnavailable(validate, false, token) {
+				dropped = append(dropped, token)
+				removed++
+				continue
+			}
+			remaining = append(remaining, item)
+		}
+		if removed == 0 {
+			kept = append(kept, object)
+			continue
+		}
+		if len(remaining) == 0 {
 			// Its whole domain list came from a missing database; keeping the
 			// address alone would turn it into an unscoped fallback server.
 			continue
 		}
+		object["domains"] = remaining
 		kept = append(kept, object)
 	}
 	dns["servers"] = kept
@@ -951,54 +906,15 @@ func happFilterDNSGeodata(raw json.RawMessage, validate happTokenValidator) (jso
 	return encoded, dropped
 }
 
-// happRewriteRule scopes a profile's routing rule to that profile's inbounds and
-// points its references at the namespaced entities; a rule that targets
-// something the profile does not import is dropped rather than left dangling.
-func happRewriteRule(rule map[string]any, prefix string, inboundTags, outboundTags, balancerTags map[string]string, profileInboundTags []string) (map[string]any, string) {
-	copyRule, ok := deepCopyJSONObject(rule)
-	if !ok {
-		return nil, "rule cannot be re-encoded"
-	}
-	targetOutbound, hasOutbound := copyRule["outboundTag"].(string)
-	targetBalancer, hasBalancer := copyRule["balancerTag"].(string)
-	switch {
-	case hasOutbound && targetOutbound != "":
-		mapped, ok := outboundTags[targetOutbound]
-		if !ok {
-			if _, isBalancer := balancerTags[targetOutbound]; isBalancer {
-				return nil, fmt.Sprintf("outboundTag %q names a balancer", targetOutbound)
-			}
-			return nil, fmt.Sprintf("outboundTag %q was not imported", targetOutbound)
+// happTokenUnavailable reports a token the core would abort on. A missing
+// attribute is not one: the core starts and the rule simply matches nothing.
+func happTokenUnavailable(validate happTokenValidator, isIP bool, token string) bool {
+	for _, issue := range validate(isIP, []string{token}) {
+		if issue.Reason != geodataReasonAttributeMissing {
+			return true
 		}
-		copyRule["outboundTag"] = mapped
-	case hasBalancer && targetBalancer != "":
-		mapped, ok := balancerTags[targetBalancer]
-		if !ok {
-			return nil, fmt.Sprintf("balancerTag %q was not imported", targetBalancer)
-		}
-		copyRule["balancerTag"] = mapped
-	default:
-		return nil, "rule has no outboundTag or balancerTag"
 	}
-
-	original := readInboundTags(copyRule["inboundTag"])
-	if len(original) == 0 {
-		if len(profileInboundTags) == 0 {
-			return nil, "rule cannot be scoped: the profile imported no inbound"
-		}
-		writeInboundTags(copyRule, profileInboundTags)
-		return copyRule, ""
-	}
-	scoped := make([]string, 0, len(original))
-	for _, source := range original {
-		mapped, ok := inboundTags[source]
-		if !ok {
-			return nil, fmt.Sprintf("inboundTag %q was not imported", source)
-		}
-		scoped = append(scoped, mapped)
-	}
-	writeInboundTags(copyRule, scoped)
-	return copyRule, ""
+	return false
 }
 
 // happObservatoryWithSubjects keeps the first profile's monitor settings and
