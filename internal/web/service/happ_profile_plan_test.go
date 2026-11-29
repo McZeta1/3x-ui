@@ -67,8 +67,9 @@ func TestBuildHappPlanNamespacesRealProfile(t *testing.T) {
 		t.Fatalf("parseHappProfile: %v", err)
 	}
 	plan, err := buildHappPlan([]*happProfileConfig{profile}, happPlanOptions{
-		TLSCertFile: "/etc/x-ui/cert.pem",
-		TLSKeyFile:  "/etc/x-ui/key.pem",
+		TLSCertFile:   "/etc/x-ui/cert.pem",
+		TLSKeyFile:    "/etc/x-ui/key.pem",
+		TLSServerName: "panel.example.com",
 	})
 	if err != nil {
 		t.Fatalf("buildHappPlan: %v", err)
@@ -109,11 +110,28 @@ func TestBuildHappPlanNamespacesRealProfile(t *testing.T) {
 		t.Fatalf("inbound security = %v, want tls", stream["security"])
 	}
 	tlsSettings, _ := stream["tlsSettings"].(map[string]any)
-	if tlsSettings == nil || tlsSettings["serverName"] == "" {
-		t.Fatalf("inbound tlsSettings = %v, want the node's server name", stream["tlsSettings"])
+	// The provider's SNI names its own certificate; the panel must advertise the
+	// host its certificate actually covers, or every client rejects the handshake.
+	if tlsSettings == nil || tlsSettings["serverName"] != "panel.example.com" {
+		t.Fatalf("inbound tlsSettings = %v, want the panel host as SNI", stream["tlsSettings"])
 	}
 	if certificates, _ := tlsSettings["certificates"].([]any); len(certificates) != 1 {
 		t.Fatalf("inbound certificates = %v, want the panel default certificate", tlsSettings["certificates"])
+	}
+
+	withoutTLS, err := buildHappPlan([]*happProfileConfig{profile}, happPlanOptions{})
+	if err != nil {
+		t.Fatalf("buildHappPlan without TLS material: %v", err)
+	}
+	var plainStream map[string]any
+	if err := json.Unmarshal([]byte(withoutTLS.Inbounds[0].StreamSettings), &plainStream); err != nil {
+		t.Fatalf("plain stream: %v", err)
+	}
+	if plainStream["security"] != "none" {
+		t.Fatalf("security = %v, want none when the panel cannot serve TLS", plainStream["security"])
+	}
+	if joined := strings.Join(withoutTLS.Warnings, "\n"); !strings.Contains(joined, "without TLS") {
+		t.Fatalf("warnings do not explain the missing TLS: %v", withoutTLS.Warnings)
 	}
 
 	inboundTags := map[string]bool{}

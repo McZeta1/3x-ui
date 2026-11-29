@@ -411,14 +411,15 @@ func happInboundStream(profile *happProfileConfig, opts happPlanOptions) (string
 			},
 		}
 	case "tls":
-		if opts.TLSCertFile == "" || opts.TLSKeyFile == "" {
+		if opts.TLSCertFile == "" || opts.TLSKeyFile == "" || opts.TLSServerName == "" {
 			stream["security"] = "none"
-			reason = "the panel has no default certificate, inbound created without TLS"
+			reason = "the panel has no certificate matching its own host, inbound created without TLS"
 			break
 		}
 		stream["security"] = "tls"
 		tlsSettings := map[string]any{
-			"serverName":              serverName,
+			// The provider's SNI names its certificate, not the panel's.
+			"serverName":              opts.TLSServerName,
 			"minVersion":              "1.2",
 			"maxVersion":              "1.3",
 			"cipherSuites":            "",
@@ -595,6 +596,10 @@ func happSupportedOutboundProtocol(protocol string) bool {
 type happPlanOptions struct {
 	TLSCertFile string
 	TLSKeyFile  string
+	// TLSServerName is the host the panel certificate actually covers, i.e. the
+	// address its links advertise. A provider's SNI would not match the panel
+	// certificate, so TLS inbounds use this instead.
+	TLSServerName string
 	// ValidateTokens reports geosite:/geoip: tokens the installed databases
 	// cannot resolve; the core aborts on any of them, so they are dropped.
 	// Nil disables the check.

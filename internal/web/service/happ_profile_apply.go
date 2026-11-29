@@ -2,6 +2,8 @@ package service
 
 import (
 	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -102,13 +104,42 @@ func (s *HappProfileSubscriptionService) buildSourcePlan(row *model.HappProfileS
 	settingService := &SettingService{}
 	certFile, _ := settingService.GetCertFile()
 	keyFile, _ := settingService.GetKeyFile()
+	certFile, keyFile, tlsServerName := happPanelTLSMaterial(certFile, keyFile)
 	return buildHappPlan(profiles, happPlanOptions{
-		TLSCertFile: certFile,
-		TLSKeyFile:  keyFile,
+		TLSCertFile:   certFile,
+		TLSKeyFile:    keyFile,
+		TLSServerName: tlsServerName,
 		// A geosite/geoip token the installed databases cannot resolve aborts
 		// the whole core on startup, so the plan must never emit one.
 		ValidateTokens: (&GeodataService{}).Validate,
 	})
+}
+
+// happPanelTLSMaterial keeps the panel certificate only when it covers the host
+// its links advertise; a provider SNI would never match that certificate, and a
+// client that dials the panel would then reject the TLS handshake.
+func happPanelTLSMaterial(certFile, keyFile string) (string, string, string) {
+	if certFile == "" || keyFile == "" {
+		return "", "", ""
+	}
+	settingService := &SettingService{}
+	serverName, _ := settingService.GetSubDomain()
+	if strings.TrimSpace(serverName) == "" {
+		serverName, _ = settingService.GetWebDomain()
+	}
+	serverName = strings.TrimSpace(serverName)
+	if serverName == "" {
+		return "", "", ""
+	}
+	pair, err := tls.LoadX509KeyPair(certFile, keyFile)
+	if err != nil {
+		return "", "", ""
+	}
+	leaf, err := x509.ParseCertificate(pair.Certificate[0])
+	if err != nil || leaf.VerifyHostname(serverName) != nil {
+		return "", "", ""
+	}
+	return certFile, keyFile, serverName
 }
 
 // Plan returns what applying this source would create, without changing anything.
