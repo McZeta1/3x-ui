@@ -359,6 +359,7 @@ export default function ClientsPage() {
     bulkRemoveFromGroup,
     attach,
     setExternalLinks,
+    setWhitelistProfiles,
     bulkAttach,
     detach,
     bulkDetach,
@@ -400,6 +401,7 @@ export default function ClientsPage() {
   const [editingClient, setEditingClient] = useState<ClientRecord | null>(null);
   const [editingAttachedIds, setEditingAttachedIds] = useState<number[]>([]);
   const [editingExternalLinks, setEditingExternalLinks] = useState<ExternalLink[]>([]);
+  const [editingWhitelistIds, setEditingWhitelistIds] = useState<number[]>([]);
   const [editingTunnelAllowedIPs, setEditingTunnelAllowedIPs] = useState<Record<number, string>>(
     {},
   );
@@ -690,6 +692,7 @@ export default function ClientsPage() {
     setEditingClient(null);
     setEditingAttachedIds([]);
     setEditingExternalLinks([]);
+    setEditingWhitelistIds([]);
     setEditingTunnelAllowedIPs({});
     setFormOpen(true);
   }
@@ -707,6 +710,7 @@ export default function ClientsPage() {
       const ids = full?.inboundIds ?? (Array.isArray(row.inboundIds) ? row.inboundIds : []);
       setEditingAttachedIds([...ids]);
       setEditingExternalLinks(Array.isArray(full?.externalLinks) ? [...full.externalLinks] : []);
+      setEditingWhitelistIds(Array.isArray(full?.whitelistProfileIds) ? [...full.whitelistProfileIds] : []);
       setEditingTunnelAllowedIPs(full?.tunnelAllowedIPs ?? {});
       setFormOpen(true);
     },
@@ -1006,13 +1010,14 @@ export default function ClientsPage() {
     async (
       payload: Record<string, unknown> | { client: Record<string, unknown>; inboundIds: number[] },
       meta:
-        | { isEdit: false; email: string; externalLinks: ExternalLinkInput[] }
+        | { isEdit: false; email: string; externalLinks: ExternalLinkInput[]; whitelistProfileIds: number[] }
         | {
             isEdit: true;
             email: string;
             attach: number[];
             detach: number[];
             externalLinks: ExternalLinkInput[];
+            whitelistProfileIds: number[];
           },
     ) => {
       if (!meta.isEdit) {
@@ -1020,6 +1025,10 @@ export default function ClientsPage() {
         if (!createMsg?.success) return createMsg;
         if (meta.email && meta.externalLinks.length > 0) {
           const r = await setExternalLinks(meta.email, meta.externalLinks);
+          if (!r?.success) return r;
+        }
+        if (meta.email) {
+          const r = await setWhitelistProfiles(meta.email, meta.whitelistProfileIds);
           if (!r?.success) return r;
         }
         return createMsg;
@@ -1040,9 +1049,11 @@ export default function ClientsPage() {
       // Always replace the client's external links (an empty set clears them).
       const r = await setExternalLinks(emailKey, meta.externalLinks);
       if (!r?.success) return r;
+      const w = await setWhitelistProfiles(emailKey, meta.whitelistProfileIds);
+      if (!w?.success) return w;
       return updateMsg;
     },
-    [create, update, attach, detach, setExternalLinks],
+    [create, update, attach, detach, setExternalLinks, setWhitelistProfiles],
   );
 
   const pageClass = useMemo(() => {
@@ -1937,6 +1948,7 @@ export default function ClientsPage() {
             client={editingClient}
             attachedIds={editingAttachedIds}
             attachedExternalLinks={editingExternalLinks}
+            attachedWhitelistIds={editingWhitelistIds}
             tunnelAllowedIPs={editingTunnelAllowedIPs}
             inbounds={inbounds}
             tgBotEnable={tgBotEnable}

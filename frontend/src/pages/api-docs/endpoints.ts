@@ -237,13 +237,6 @@ export const sections: readonly Section[] = [
         response: '{\n  "success": true,\n  "obj": "csrf-token-string"\n}',
       },
       {
-        method: 'GET',
-        path: '/sponsors',
-        summary:
-          'Public. Active paid sponsor placements read from the project sponsors.json (cached for 1h); entries outside their from/until window are dropped. Logos are proxied by the panel at /sponsors/logo/{name}. Used by the login page and panel sponsor slots.',
-        responseSchema: 'SponsorList',
-      },
-      {
         method: 'POST',
         path: '/getTwoFactorEnable',
         summary:
@@ -1400,6 +1393,31 @@ export const sections: readonly Section[] = [
           },
         ],
         body: '{\n  "inboundIds": [5]\n}',
+        response: '{\n  "success": true\n}',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/clients/whitelistProfiles',
+        summary:
+          'List enabled whitelist profile entities created from Happ JSON sources. These profiles are served as complete Xray configurations in the Happ JSON subscription for selected clients and bypass the panel.',
+        response:
+          '{\n  "success": true,\n  "obj": [\n    { "id": 1, "sourceId": 1, "sourceRemark": "Provider", "remark": "LTE reserve", "enabled": true }\n  ]\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/clients/:email/whitelistProfiles',
+        summary:
+          "Replace the whitelist profiles attached to one client. The selected entities are appended to the client's Happ JSON subscription with their full outbounds, balancers, DNS and routing; they do not create panel inbounds.",
+        params: [
+          { name: 'email', in: 'path', type: 'string', desc: 'Client email (unique identifier).' },
+          {
+            name: 'profileIds',
+            in: 'body',
+            type: 'integer[]',
+            desc: 'Whitelist profile ids from GET /panel/api/clients/whitelistProfiles. An empty list clears the selection.',
+          },
+        ],
+        body: '{\n  "profileIds": [1, 2]\n}',
         response: '{\n  "success": true\n}',
       },
       {

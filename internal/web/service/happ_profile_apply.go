@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	mathrand "math/rand/v2"
+	"net"
 	"strings"
 	"time"
 
@@ -47,14 +49,19 @@ type HappPlanSummary struct {
 // in the panel, so the next apply can remove what the provider dropped without
 // touching anything the admin created.
 type happApplyState struct {
-	Outbounds []string `json:"outbounds"`
-	Balancers []string `json:"balancers"`
-	Rules     []string `json:"rules"`
-	Inbounds  []string `json:"inbounds"`
+	Outbounds                []string `json:"outbounds"`
+	Balancers                []string `json:"balancers"`
+	Rules                    []string `json:"rules"`
+	Inbounds                 []string `json:"inbounds"`
+	BurstObservatorySubjects []string `json:"burstObservatorySubjects,omitempty"`
+	ObservatorySubjects      []string `json:"observatorySubjects,omitempty"`
+	BurstObservatoryCreated  bool     `json:"burstObservatoryCreated,omitempty"`
+	ObservatoryCreated       bool     `json:"observatoryCreated,omitempty"`
 }
 
 func (s happApplyState) empty() bool {
-	return len(s.Outbounds) == 0 && len(s.Balancers) == 0 && len(s.Rules) == 0 && len(s.Inbounds) == 0
+	return len(s.Outbounds) == 0 && len(s.Balancers) == 0 && len(s.Rules) == 0 && len(s.Inbounds) == 0 &&
+		len(s.BurstObservatorySubjects) == 0 && len(s.ObservatorySubjects) == 0
 }
 
 func decodeHappApplyState(raw string) happApplyState {
@@ -66,6 +73,21 @@ func decodeHappApplyState(raw string) happApplyState {
 		return happApplyState{}
 	}
 	return state
+}
+
+// happSourceNamespace is empty for a single source (the historical tag shape)
+// and carries the source id once more than one enabled source can collide.
+func happSourceNamespace(row *model.HappProfileSubscription) string {
+	var count int64
+	if err := database.GetDB().Model(&model.HappProfileSubscription{}).
+		Where("enabled = ?", true).Count(&count).Error; err != nil || count <= 1 {
+		return ""
+	}
+	remark := strings.TrimSpace(row.Remark)
+	if remark == "" {
+		return fmt.Sprintf("#%d", row.Id)
+	}
+	return fmt.Sprintf("%s #%d", remark, row.Id)
 }
 
 // buildSourcePlan parses the selected profiles of one source into panel entities.
@@ -104,11 +126,16 @@ func (s *HappProfileSubscriptionService) buildSourcePlan(row *model.HappProfileS
 	settingService := &SettingService{}
 	certFile, _ := settingService.GetCertFile()
 	keyFile, _ := settingService.GetKeyFile()
+	if certFile == "" || keyFile == "" {
+		certFile, _ = settingService.GetSubCertFile()
+		keyFile, _ = settingService.GetSubKeyFile()
+	}
 	certFile, keyFile, tlsServerName := happPanelTLSMaterial(certFile, keyFile)
 	return buildHappPlan(profiles, happPlanOptions{
-		TLSCertFile:   certFile,
-		TLSKeyFile:    keyFile,
-		TLSServerName: tlsServerName,
+		SourceNamespace: happSourceNamespace(row),
+		TLSCertFile:     certFile,
+		TLSKeyFile:      keyFile,
+		TLSServerName:   tlsServerName,
 		// A geosite/geoip token the installed databases cannot resolve aborts
 		// the whole core on startup, so the plan must never emit one.
 		ValidateTokens: (&GeodataService{}).Validate,
@@ -122,24 +149,33 @@ func happPanelTLSMaterial(certFile, keyFile string) (string, string, string) {
 	if certFile == "" || keyFile == "" {
 		return "", "", ""
 	}
-	settingService := &SettingService{}
-	serverName, _ := settingService.GetSubDomain()
-	if strings.TrimSpace(serverName) == "" {
-		serverName, _ = settingService.GetWebDomain()
-	}
-	serverName = strings.TrimSpace(serverName)
-	if serverName == "" {
-		return "", "", ""
-	}
 	pair, err := tls.LoadX509KeyPair(certFile, keyFile)
 	if err != nil {
 		return "", "", ""
 	}
 	leaf, err := x509.ParseCertificate(pair.Certificate[0])
-	if err != nil || leaf.VerifyHostname(serverName) != nil {
+	if err != nil {
 		return "", "", ""
 	}
-	return certFile, keyFile, serverName
+	settingService := &SettingService{}
+	subDomain, _ := settingService.GetSubDomain()
+	webDomain, _ := settingService.GetWebDomain()
+	candidates := []string{strings.TrimSpace(subDomain), strings.TrimSpace(webDomain)}
+	candidates = append(candidates, leaf.DNSNames...)
+	candidates = append(candidates, leaf.Subject.CommonName)
+	for _, addr := range leaf.IPAddresses {
+		candidates = append(candidates, addr.String())
+	}
+	for _, name := range candidates {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		if leaf.VerifyHostname(name) == nil {
+			return certFile, keyFile, name
+		}
+	}
+	return "", "", ""
 }
 
 // Plan returns what applying this source would create, without changing anything.
@@ -198,6 +234,13 @@ func (s *HappProfileSubscriptionService) Apply(id int) (*HappApplyResult, error)
 // applyLocked reconciles the panel with the source's plan. The caller holds
 // happProfileRefreshMu so a scheduled refresh cannot interleave with a manual apply.
 func (s *HappProfileSubscriptionService) applyLocked(row *model.HappProfileSubscription) (*HappApplyResult, error) {
+	if len(decodeSelectedHappIDs(row.SelectedProfileIDs)) == 0 {
+		deleted, err := s.unapplyLocked(row)
+		if err != nil {
+			return nil, err
+		}
+		return &HappApplyResult{Deleted: deleted, Changed: deleted > 0}, nil
+	}
 	plan, err := s.buildSourcePlan(row)
 	if err != nil {
 		return nil, err
@@ -221,7 +264,16 @@ func (s *HappProfileSubscriptionService) applyLocked(row *model.HappProfileSubsc
 			return nil, errors.New("xray template routing section is not a JSON object")
 		}
 	}
+	if err := happEnsureTagOwnership(current, plan, state); err != nil {
+		return nil, err
+	}
 	updated := deepCopyJSONValue(current)
+	// Remove the subjects this source owned before, then merge the new plan;
+	// otherwise a removed profile's monitor keeps pinging a deleted outbound.
+	happRemoveObservatorySubjects(updated, "burstObservatory", state.BurstObservatorySubjects, state.BurstObservatoryCreated)
+	happRemoveObservatorySubjects(updated, "observatory", state.ObservatorySubjects, state.ObservatoryCreated)
+	hadBurst := updated["burstObservatory"] != nil
+	hadObservatory := updated["observatory"] != nil
 	result := &HappApplyResult{}
 	happApplyPlanToTemplate(updated, plan, state, result)
 	// Compare as decoded JSON, not as Go values: the plan writes []string where
@@ -264,6 +316,10 @@ func (s *HappProfileSubscriptionService) applyLocked(row *model.HappProfileSubsc
 	for _, entity := range plan.Inbounds {
 		nextState.Inbounds = append(nextState.Inbounds, entity.Tag)
 	}
+	nextState.BurstObservatorySubjects = happObservatorySubjects(plan.BurstObservatory)
+	nextState.ObservatorySubjects = happObservatorySubjects(plan.Observatory)
+	nextState.BurstObservatoryCreated = len(nextState.BurstObservatorySubjects) > 0 && !hadBurst
+	nextState.ObservatoryCreated = len(nextState.ObservatorySubjects) > 0 && !hadObservatory
 	if err := s.saveApplyState(row.Id, nextState); err != nil {
 		return nil, err
 	}
@@ -295,7 +351,14 @@ func (s *HappProfileSubscriptionService) unapplyLocked(row *model.HappProfileSub
 		return 0, err
 	}
 	updated := deepCopyJSONValue(current)
-	if happRemovePlanFromTemplate(updated, state, &deleted) {
+	changed := happRemovePlanFromTemplate(updated, state, &deleted)
+	if happRemoveObservatorySubjects(updated, "burstObservatory", state.BurstObservatorySubjects, state.BurstObservatoryCreated) {
+		changed = true
+	}
+	if happRemoveObservatorySubjects(updated, "observatory", state.ObservatorySubjects, state.ObservatoryCreated) {
+		changed = true
+	}
+	if changed {
 		encoded, err := json.MarshalIndent(updated, "", "  ")
 		if err != nil {
 			return 0, err
@@ -312,12 +375,48 @@ func (s *HappProfileSubscriptionService) unapplyLocked(row *model.HappProfileSub
 	if err := s.saveApplyState(row.Id, happApplyState{}); err != nil {
 		return 0, err
 	}
-	if deleted > 0 {
+	if deleted > 0 || changed {
 		(&XrayService{}).SetToNeedRestart()
 		websocket.BroadcastInvalidate(websocket.MessageTypeOutbounds)
 		websocket.BroadcastInvalidate(websocket.MessageTypeInbounds)
 	}
 	return deleted, nil
+}
+
+// happEnsureTagOwnership refuses to overwrite an outbound or balancer the
+// source does not own. Identical entities are allowed so an interrupted apply
+// can be resumed; different ones need the admin to rename the manual entity.
+func happEnsureTagOwnership(cfg map[string]any, plan *happPlan, state happApplyState) error {
+	plannedOutbounds := make(map[string]json.RawMessage, len(plan.Outbounds))
+	for _, entity := range plan.Outbounds {
+		plannedOutbounds[entity.Tag] = entity.Raw
+	}
+	for _, item := range happObjectSlice(cfg["outbounds"]) {
+		tag := happEntityTag(item)
+		raw, planned := plannedOutbounds[tag]
+		if !planned || happStringSet(state.Outbounds)[tag] {
+			continue
+		}
+		if !jsonEqual(happMarshalValue(item), raw) {
+			return fmt.Errorf("outbound tag %q already exists and is not managed by this source", tag)
+		}
+	}
+	plannedBalancers := make(map[string]json.RawMessage, len(plan.Balancers))
+	for _, entity := range plan.Balancers {
+		plannedBalancers[entity.Tag] = entity.Raw
+	}
+	routing, _ := cfg["routing"].(map[string]any)
+	for _, item := range happObjectSlice(routing["balancers"]) {
+		tag := happEntityTag(item)
+		raw, planned := plannedBalancers[tag]
+		if !planned || happStringSet(state.Balancers)[tag] {
+			continue
+		}
+		if !jsonEqual(happMarshalValue(item), raw) {
+			return fmt.Errorf("balancer tag %q already exists and is not managed by this source", tag)
+		}
+	}
+	return nil
 }
 
 // happApplyPlanToTemplate upserts the plan into the panel's Xray template.
@@ -414,6 +513,42 @@ func happMergeObservatorySection(cfg map[string]any, key string, desired json.Ra
 			existing["pingConfig"] = pingConfig
 		}
 	}
+}
+
+// happRemoveObservatorySubjects drops the subjects this source added. A block
+// the source itself created is removed entirely once its last subject is gone.
+func happRemoveObservatorySubjects(cfg map[string]any, key string, subjects []string, created bool) bool {
+	if len(subjects) == 0 {
+		return false
+	}
+	block, ok := cfg[key].(map[string]any)
+	if !ok {
+		return false
+	}
+	drop := happStringSet(subjects)
+	values, _ := block["subjectSelector"].([]any)
+	kept := make([]any, 0, len(values))
+	changed := false
+	for _, value := range values {
+		if text, _ := value.(string); drop[text] {
+			changed = true
+			continue
+		}
+		kept = append(kept, value)
+	}
+	if !changed {
+		return false
+	}
+	if len(kept) == 0 {
+		if created {
+			delete(cfg, key)
+		} else {
+			delete(block, "subjectSelector")
+		}
+		return true
+	}
+	block["subjectSelector"] = kept
+	return true
 }
 
 // happRemovePlanFromTemplate deletes exactly the entities the source owns.
@@ -680,10 +815,7 @@ func (s *HappProfileSubscriptionService) applyPlanInbounds(plan *happPlan, state
 		byTag[inbound.Tag] = inbound
 	}
 
-	usedPorts := map[int]bool{reservedAPIPort(): true}
-	for _, inbound := range byTag {
-		usedPorts[inbound.Port] = true
-	}
+	usedPorts := happUsedInboundPorts(byTag)
 	owner := happOwnerUserId()
 
 	for _, entity := range plan.Inbounds {
@@ -692,8 +824,7 @@ func (s *HappProfileSubscriptionService) applyPlanInbounds(plan *happPlan, state
 				// A failed apply can leave a created inbound without an ownership
 				// record; adopting it on tag+remark beats stranding it forever.
 				if inbound.Remark != entity.Remark || inbound.Protocol != entity.Protocol {
-					plan.warn("inbound %q already exists and is not managed by this source, skipped", entity.Tag)
-					continue
+					return result, fmt.Errorf("inbound tag %q already exists and is not managed by this source", entity.Tag)
 				}
 				plan.warn("inbound %q was adopted after an interrupted apply", entity.Tag)
 			}
@@ -701,8 +832,7 @@ func (s *HappProfileSubscriptionService) applyPlanInbounds(plan *happPlan, state
 				// Inbounds are listed per panel account; an ownerless row is
 				// invisible on the Inbounds page, so claim it for this panel.
 				if inbound.UserId != 0 {
-					plan.warn("inbound %q belongs to another panel user, skipped", entity.Tag)
-					continue
+					return result, fmt.Errorf("inbound %q belongs to another panel user", entity.Tag)
 				}
 				if err := database.GetDB().Model(&model.Inbound{}).
 					Where("id = ?", inbound.Id).Update("user_id", owner).Error; err != nil {
@@ -726,12 +856,9 @@ func (s *HappProfileSubscriptionService) applyPlanInbounds(plan *happPlan, state
 			result.Changed = true
 			continue
 		}
-		port := entity.Port
-		if port <= 0 || usedPorts[port] {
-			port = happNextFreePort(usedPorts, entity.Port)
-		}
+		port := happRandomInboundPort(usedPorts)
 		if port == 0 {
-			return result, fmt.Errorf("no free port for inbound %q", entity.Tag)
+			return result, fmt.Errorf("no free port for inbound %q in %d-%d", entity.Tag, happInboundPortMin, happInboundPortMax)
 		}
 		stream, err := happInboundStreamWithSecrets(entity.StreamSettings)
 		if err != nil {
@@ -772,10 +899,14 @@ func happUpdatedInbound(stored *model.Inbound, entity happPlannedInbound) *model
 	if entity.Sniffing != "" {
 		sniffing = entity.Sniffing
 	}
+	settings := entity.Settings
+	if stored.Protocol == entity.Protocol {
+		settings = happMergeInboundSettings(stored.Settings, entity.Settings)
+	}
 	if stored.Protocol == entity.Protocol &&
 		stored.Listen == entity.Listen &&
 		stored.Remark == entity.Remark &&
-		happTextEqual(stored.Settings, entity.Settings) &&
+		happTextEqual(stored.Settings, settings) &&
 		happTextEqual(stored.Sniffing, sniffing) &&
 		happTextEqual(stored.StreamSettings, entity.StreamSettings) {
 		return nil
@@ -784,10 +915,34 @@ func happUpdatedInbound(stored *model.Inbound, entity happPlannedInbound) *model
 	next.Remark = entity.Remark
 	next.Protocol = entity.Protocol
 	next.Listen = entity.Listen
-	next.Settings = entity.Settings
+	next.Settings = settings
 	next.Sniffing = sniffing
 	next.StreamSettings = entity.StreamSettings
 	return &next
+}
+
+// happMergeInboundSettings keeps an inbound's clients (and any admin-added
+// fields) while the provider's protocol defaults are refreshed.
+func happMergeInboundSettings(stored, desired string) string {
+	var storedMap, desiredMap map[string]any
+	if json.Unmarshal([]byte(stored), &storedMap) != nil || json.Unmarshal([]byte(desired), &desiredMap) != nil {
+		return desired
+	}
+	if storedMap == nil || desiredMap == nil {
+		return desired
+	}
+	clients, hasClients := storedMap["clients"]
+	for key, value := range desiredMap {
+		storedMap[key] = value
+	}
+	if hasClients {
+		storedMap["clients"] = clients
+	}
+	encoded, err := json.MarshalIndent(storedMap, "", "  ")
+	if err != nil {
+		return desired
+	}
+	return string(encoded)
 }
 
 // happInboundStreamWithSecrets fills the server-side secrets a REALITY stream
@@ -899,18 +1054,67 @@ func happTextEqual(left, right string) bool {
 	return jsonEqual(json.RawMessage(left), json.RawMessage(right))
 }
 
-func happNextFreePort(used map[int]bool, preferred int) int {
-	start := preferred
-	if start <= 0 || start <= 1024 {
-		start = 10808
+const (
+	// Happ-created inbounds live in this range so Docker deployments can publish
+	// exactly these ports. The panel, subscription and Xray API ports are reserved.
+	happInboundPortMin = 10000
+	happInboundPortMax = 65535
+)
+
+func happUsedInboundPorts(inbounds map[string]*model.Inbound) map[int]bool {
+	used := map[int]bool{reservedAPIPort(): true}
+	if port, err := (&SettingService{}).GetListenPort(); err == nil && port > 0 {
+		used[port] = true
 	}
-	for port := start; port <= 65535; port++ {
+	if port, err := (&SettingService{}).GetSubPort(); err == nil && port > 0 {
+		used[port] = true
+	}
+	for _, inbound := range inbounds {
+		if inbound.Port > 0 {
+			used[inbound.Port] = true
+		}
+	}
+	return used
+}
+
+func happRandomInboundPort(used map[int]bool) int {
+	span := happInboundPortMax - happInboundPortMin + 1
+	for i := 0; i < 512; i++ {
+		port := happInboundPortMin + mathrand.IntN(span)
 		if used[port] {
 			continue
 		}
-		return port
+		if happPortAvailable(port) {
+			return port
+		}
+		used[port] = true
+	}
+	for port := happInboundPortMin; port <= happInboundPortMax; port++ {
+		if used[port] {
+			continue
+		}
+		if happPortAvailable(port) {
+			return port
+		}
 	}
 	return 0
+}
+
+// happPortAvailable also rejects a port another process holds; the DB only
+// knows panel inbounds, not system services.
+func happPortAvailable(port int) bool {
+	addr := fmt.Sprintf(":%d", port)
+	tcp, err := net.Listen("tcp", addr)
+	if err != nil {
+		return false
+	}
+	_ = tcp.Close()
+	udp, err := net.ListenPacket("udp", addr)
+	if err != nil {
+		return false
+	}
+	_ = udp.Close()
+	return true
 }
 
 func removeHappInbounds(state happApplyState) (int, error) {

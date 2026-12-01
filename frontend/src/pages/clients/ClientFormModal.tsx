@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   AutoComplete,
   Button,
+  Checkbox,
   Col,
   Form,
   Input,
@@ -87,17 +88,25 @@ interface SaveMetaEdit {
   attach: number[];
   detach: number[];
   externalLinks: ExternalLinkInput[];
+  whitelistProfileIds: number[];
 }
 
 interface SaveMetaCreate {
   isEdit: false;
   email: string;
   externalLinks: ExternalLinkInput[];
+  whitelistProfileIds: number[];
 }
 
 interface SaveCreatePayload {
   client: Record<string, unknown>;
   inboundIds: number[];
+}
+
+interface WhitelistProfileOption {
+  id: number;
+  sourceRemark: string;
+  remark: string;
 }
 
 interface ClientFormModalProps {
@@ -106,6 +115,7 @@ interface ClientFormModalProps {
   client: ClientRecord | null;
   inbounds: InboundOption[];
   attachedExternalLinks?: ExternalLink[];
+  attachedWhitelistIds?: number[];
   attachedIds?: number[];
   tunnelAllowedIPs?: Record<number, string>;
   tgBotEnable?: boolean;
@@ -242,6 +252,7 @@ export default function ClientFormModal({
   client,
   inbounds,
   attachedExternalLinks = [],
+  attachedWhitelistIds = [],
   attachedIds = [],
   tunnelAllowedIPs = {},
   tgBotEnable = false,
@@ -277,6 +288,8 @@ export default function ClientFormModal({
 
   const [submitting, setSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState('basic');
+  const [whitelistProfiles, setWhitelistProfiles] = useState<WhitelistProfileOption[]>([]);
+  const [whitelistIds, setWhitelistIds] = useState<number[]>([]);
   const [resetting, setResetting] = useState(false);
   const [clientIps, setClientIps] = useState<ClientIpInfo[]>([]);
   const [ipsLoading, setIpsLoading] = useState(false);
@@ -325,8 +338,26 @@ export default function ClientFormModal({
 
   useEffect(() => {
     if (!open) return;
+    let cancelled = false;
+    HttpUtil.get<WhitelistProfileOption[]>(
+      '/panel/api/clients/whitelistProfiles',
+      undefined,
+      { silent: true },
+    )
+      .then((msg) => {
+        if (!cancelled && msg?.success && Array.isArray(msg.obj)) setWhitelistProfiles(msg.obj);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
     setIpsModalOpen(false);
     setHwidsModalOpen(false);
+    setWhitelistIds(Array.isArray(attachedWhitelistIds) ? [...attachedWhitelistIds] : []);
 
     if (isEdit && client) {
       const et = Number(client.expiryTime) || 0;
@@ -860,11 +891,17 @@ export default function ClientFormModal({
           attach: toAttach,
           detach: toDetach,
           externalLinks,
+          whitelistProfileIds: whitelistIds,
         });
       } else {
         msg = await save(
           { client: clientPayload, inboundIds: values.inboundIds },
-          { isEdit: false, email: clientPayload.email as string, externalLinks },
+          {
+            isEdit: false,
+            email: clientPayload.email as string,
+            externalLinks,
+            whitelistProfileIds: whitelistIds,
+          },
         );
       }
       if (msg?.success) close();
@@ -1563,6 +1600,32 @@ export default function ClientFormModal({
                       </Typography.Paragraph>
 
                       <ClientExternalLinksFields clientExpiry={expiryDate} />
+                    </>
+                  ),
+                },
+                {
+                  key: 'whitelist',
+                  label: t('pages.clients.tabWhitelist'),
+                  children: (
+                    <>
+                      <Typography.Paragraph type="secondary" style={{ marginTop: 4 }}>
+                        {t('pages.clients.whitelistHint')}
+                      </Typography.Paragraph>
+                      {whitelistProfiles.length === 0 ? (
+                        <Typography.Text type="secondary">
+                          {t('pages.clients.noWhitelistProfiles')}
+                        </Typography.Text>
+                      ) : (
+                        <Checkbox.Group
+                          style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+                          value={whitelistIds}
+                          onChange={(ids) => setWhitelistIds(ids.map(Number))}
+                          options={whitelistProfiles.map((profile) => ({
+                            value: profile.id,
+                            label: `${profile.sourceRemark} · ${profile.remark}`,
+                          }))}
+                        />
+                      )}
                     </>
                   ),
                 },

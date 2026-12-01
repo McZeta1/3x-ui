@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"reflect"
 	"regexp"
@@ -2143,6 +2144,20 @@ func (s *SettingService) GetDefaultSettings(host string) (any, error) {
 		}
 		if subClashEnable && result["subClashURI"].(string) == "" {
 			result["subClashURI"] = subURI + subClashPath
+		}
+	}
+	if subEnable {
+		// Happ JSON lives outside the panel's editable subscription paths, so the
+		// UI needs a copyable absolute URL derived from the configured sub host.
+		if u, err := url.Parse(result["subURI"].(string)); err == nil && u.Scheme != "" {
+			subPath, _ := s.GetSubPath()
+			if subPath != "" && strings.HasSuffix(u.Path, subPath) {
+				u.Path = strings.TrimSuffix(u.Path, subPath) + "/happ-json/"
+			} else {
+				u.Path = "/happ-json/"
+			}
+			u.RawQuery = ""
+			result["subHappURI"] = u.String()
 		}
 	}
 

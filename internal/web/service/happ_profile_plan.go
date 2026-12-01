@@ -277,13 +277,16 @@ var happNodeProtocols = map[string]bool{
 	"masque": true, "tuic": true,
 }
 
-// happNodeView is the proxy node a profile's inbound mirrors: its address and
-// the client-side stream settings translated into server-side ones.
+// happNodeView is the proxy node a profile's inbound mirrors: its address,
+// protocol and the client-side stream settings translated into server-side ones.
 type happNodeView struct {
-	Stream  map[string]any
-	Address string
-	Port    int
-	Tag     string
+	Stream   map[string]any
+	Address  string
+	Port     int
+	Tag      string
+	Protocol string
+	Flow     string
+	Method   string
 }
 
 // happPrimaryNode picks the node that names the profile in the Happ client: the
@@ -302,10 +305,24 @@ func happPrimaryNode(profile *happProfileConfig) *happNodeView {
 		if err := json.Unmarshal(spec.Raw, &doc); err != nil {
 			continue
 		}
-		view := &happNodeView{Stream: doc.Stream, Tag: spec.Tag}
+		view := &happNodeView{Stream: doc.Stream, Tag: spec.Tag, Protocol: protocol}
 		view.Address, view.Port = happNodeEndpoint(doc.Settings)
 		if view.Stream == nil {
 			view.Stream = map[string]any{}
+		}
+		if vnext, ok := doc.Settings["vnext"].([]any); ok && len(vnext) > 0 {
+			if first, ok := vnext[0].(map[string]any); ok {
+				if users, ok := first["users"].([]any); ok && len(users) > 0 {
+					if user, ok := users[0].(map[string]any); ok {
+						view.Flow = happString(user["flow"])
+					}
+				}
+			}
+		}
+		if servers, ok := doc.Settings["servers"].([]any); ok && len(servers) > 0 {
+			if first, ok := servers[0].(map[string]any); ok {
+				view.Method = happString(first["method"])
+			}
 		}
 		if spec.Tag == "proxy" {
 			return view
@@ -341,13 +358,14 @@ func happNodeEndpoint(settings map[string]any) (string, int) {
 // publicKey) are dropped; keys and the certificate are added at apply time.
 func happInboundStream(profile *happProfileConfig, opts happPlanOptions) (string, string) {
 	node := happPrimaryNode(profile)
-	stream := map[string]any{}
 	if node == nil {
-		stream["network"] = "tcp"
-		stream["security"] = "none"
-		encoded := happMarshalAny(stream)
-		return string(encoded), "no proxy node in the profile, plain vless tcp"
+		stream := map[string]any{"network": "tcp", "security": "none"}
+		return string(happMarshalAny(stream)), "no proxy node in the profile, plain vless tcp"
 	}
+	if happHysteriaNode(node) {
+		return happHysteriaInboundStream(node, opts)
+	}
+	stream := map[string]any{}
 	source := node.Stream
 	network := strings.ToLower(happString(source["network"]))
 	reason := ""
@@ -411,43 +429,108 @@ func happInboundStream(profile *happProfileConfig, opts happPlanOptions) (string
 			},
 		}
 	case "tls":
-		if opts.TLSCertFile == "" || opts.TLSKeyFile == "" || opts.TLSServerName == "" {
+		tlsSettings, _ := happPanelTLSSettings(opts, source)
+		if tlsSettings == nil {
 			stream["security"] = "none"
 			reason = "the panel has no certificate matching its own host, inbound created without TLS"
 			break
 		}
 		stream["security"] = "tls"
-		tlsSettings := map[string]any{
-			// The provider's SNI names its certificate, not the panel's.
-			"serverName":              opts.TLSServerName,
-			"minVersion":              "1.2",
-			"maxVersion":              "1.3",
-			"cipherSuites":            "",
-			"rejectUnknownSni":        false,
-			"disableSystemRoot":       false,
-			"enableSessionResumption": false,
-			"certificates": []any{map[string]any{
-				"certificateFile": opts.TLSCertFile,
-				"keyFile":         opts.TLSKeyFile,
-				"oneTimeLoading":  false,
-				"usage":           "encipherment",
-				"buildChain":      false,
-			}},
-			"echServerKeys": "",
-			"settings": map[string]any{
-				"fingerprint":   fingerprint,
-				"echConfigList": "",
-			},
-		}
-		if alpn := happStringSlice(source["tlsSettings"], "alpn"); len(alpn) > 0 {
-			tlsSettings["alpn"] = alpn
-		}
 		stream["tlsSettings"] = tlsSettings
 	default:
 		stream["security"] = "none"
 	}
-	encoded := happMarshalAny(stream)
-	return string(encoded), reason
+	return string(happMarshalAny(stream)), reason
+}
+
+// happInboundProtocol mirrors the provider node's protocol. The feed carries
+// complete client configs, so the panel inbound must speak the same protocol.
+func happInboundProtocol(profile *happProfileConfig) (model.Protocol, string, string) {
+	node := happPrimaryNode(profile)
+	if node == nil {
+		return model.VLESS, happVlessInboundSettings(), ""
+	}
+	switch node.Protocol {
+	case "vless":
+		return model.VLESS, happVlessInboundSettings(), ""
+	case "vmess":
+		return model.VMESS, `{"clients":[]}`, ""
+	case "trojan":
+		return model.Trojan, `{"clients":[]}`, ""
+	case "shadowsocks", "ss":
+		method := node.Method
+		if method == "" {
+			method = "aes-256-gcm"
+		}
+		return model.Shadowsocks, fmt.Sprintf(`{"clients":[],"method":%q}`, method), ""
+	case "hysteria", "hysteria2", "hy2":
+		return model.Hysteria, `{"version":2,"clients":[]}`, ""
+	default:
+		return model.VLESS, happVlessInboundSettings(), fmt.Sprintf("protocol %q is not supported as a panel inbound, using vless", node.Protocol)
+	}
+}
+
+func happHysteriaNode(node *happNodeView) bool {
+	switch node.Protocol {
+	case "hysteria", "hysteria2", "hy2":
+		return true
+	}
+	return false
+}
+
+// happHysteriaInboundStream builds the server half of the provider's
+// Hysteria2 node: same transport and TLS, but the panel's certificate/domain.
+func happHysteriaInboundStream(node *happNodeView, opts happPlanOptions) (string, string) {
+	tlsSettings, reason := happPanelTLSSettings(opts, node.Stream)
+	if tlsSettings == nil {
+		return "", reason
+	}
+	if _, ok := tlsSettings["alpn"]; !ok {
+		tlsSettings["alpn"] = []any{"h3"}
+	}
+	stream := map[string]any{
+		"network":  "hysteria",
+		"security": "tls",
+		"hysteriaSettings": map[string]any{
+			"version":        2,
+			"udpIdleTimeout": 60,
+		},
+		"tlsSettings": tlsSettings,
+	}
+	return string(happMarshalAny(stream)), ""
+}
+
+// happPanelTLSSettings returns a TLS block that serves the panel's own
+// certificate and domain, never the provider's SNI or certificate.
+func happPanelTLSSettings(opts happPlanOptions, source map[string]any) (map[string]any, string) {
+	if opts.TLSCertFile == "" || opts.TLSKeyFile == "" || opts.TLSServerName == "" {
+		return nil, "the panel has no certificate matching its own host, inbound TLS is unavailable"
+	}
+	tlsSettings := map[string]any{
+		"serverName":              opts.TLSServerName,
+		"minVersion":              "1.2",
+		"maxVersion":              "1.3",
+		"cipherSuites":            "",
+		"rejectUnknownSni":        false,
+		"disableSystemRoot":       false,
+		"enableSessionResumption": false,
+		"certificates": []any{map[string]any{
+			"certificateFile": opts.TLSCertFile,
+			"keyFile":         opts.TLSKeyFile,
+			"oneTimeLoading":  false,
+			"usage":           "encipherment",
+			"buildChain":      false,
+		}},
+		"echServerKeys": "",
+		"settings": map[string]any{
+			"fingerprint":   happNodeFingerprint(source),
+			"echConfigList": "",
+		},
+	}
+	if alpn := happStringSlice(source["tlsSettings"], "alpn"); len(alpn) > 0 {
+		tlsSettings["alpn"] = alpn
+	}
+	return tlsSettings, ""
 }
 
 // happTransportSettings keeps only the keys the server side reads, so a
@@ -594,8 +677,11 @@ func happSupportedOutboundProtocol(protocol string) bool {
 
 // happPlanOptions carries panel material the plan itself cannot read.
 type happPlanOptions struct {
-	TLSCertFile string
-	TLSKeyFile  string
+	// SourceNamespace separates two configured sources that reuse profile names.
+	// Empty keeps the historical single-source tag shape.
+	SourceNamespace string
+	TLSCertFile     string
+	TLSKeyFile      string
 	// TLSServerName is the host the panel certificate actually covers, i.e. the
 	// address its links advertise. A provider's SNI would not match the panel
 	// certificate, so TLS inbounds use this instead.
@@ -623,33 +709,44 @@ func buildHappPlan(profiles []*happProfileConfig, opts happPlanOptions) (*happPl
 	var burstBase, observatoryBase json.RawMessage
 
 	for _, profile := range profiles {
-		prefix := happProfilePrefix(profile.Remarks, usedPrefixes)
+		prefix := happProfilePrefix(profile.Remarks, usedPrefixes, opts.SourceNamespace)
 		warn := plan.warn
 		outboundTags := make(map[string]string, len(profile.Outbounds))
 		balancerTags := make(map[string]string, len(profile.Balancers))
 
 		// One client-capable inbound per profile: the panel attaches clients to
 		// it and every link it produces is shaped like the provider's node.
-		inboundTag := happInboundTag(profile.Remarks, seenInbounds)
+		inboundTag := happInboundTag(profile.Remarks, seenInbounds, opts.SourceNamespace)
 		inboundTags := make(map[string]string, len(profile.Inbounds))
 		for _, spec := range profile.Inbounds {
 			if spec.Tag != "" {
 				inboundTags[spec.Tag] = inboundTag
 			}
 		}
+		protocol, settings, protocolNote := happInboundProtocol(profile)
+		if protocolNote != "" {
+			warn("%s: %s", profile.Remarks, protocolNote)
+		}
 		stream, streamNote := happInboundStream(profile, opts)
 		if streamNote != "" {
 			warn("%s: %s", profile.Remarks, streamNote)
 		}
-		plan.Inbounds = append(plan.Inbounds, happPlannedInbound{
-			Tag:            inboundTag,
-			Remark:         inboundTag,
-			Protocol:       model.VLESS,
-			Port:           happInboundPort(profile),
-			Settings:       happVlessInboundSettings(),
-			Sniffing:       happInboundSniffing(profile),
-			StreamSettings: stream,
-		})
+		if stream == "" {
+			// A protocol that cannot be served without TLS (Hysteria2) keeps its
+			// outbounds, but gets no inbound/rule rather than an invalid core config.
+			warn("%s: inbound skipped because the panel cannot serve its transport", profile.Remarks)
+			inboundTag = ""
+		} else {
+			plan.Inbounds = append(plan.Inbounds, happPlannedInbound{
+				Tag:            inboundTag,
+				Remark:         inboundTag,
+				Protocol:       protocol,
+				Port:           happInboundPort(profile),
+				Settings:       settings,
+				Sniffing:       happInboundSniffing(profile),
+				StreamSettings: stream,
+			})
+		}
 
 		for _, spec := range profile.Outbounds {
 			if !happSupportedOutboundProtocol(spec.Protocol) {
@@ -699,13 +796,15 @@ func buildHappPlan(profiles []*happProfileConfig, opts happPlanOptions) (*happPl
 		if len(profile.Rules) > 0 {
 			plan.warn("provider routing rules are not imported (replicating their geosite matchers per profile makes xray fail to start); each inbound is routed to its profile's balancer")
 		}
-		rule, reason := happProfileEgressRule(profile, inboundTag, balancerTags, outboundTags)
-		if reason != "" {
-			warn("%s: %s", profile.Remarks, reason)
-		} else if hash, err := happRuleHash(rule); err != nil {
-			warn("%s: routing rule skipped: %v", profile.Remarks, err)
-		} else {
-			plan.Rules = append(plan.Rules, happPlannedRule{Hash: hash, Rule: rule})
+		if inboundTag != "" {
+			rule, reason := happProfileEgressRule(profile, inboundTag, balancerTags, outboundTags)
+			if reason != "" {
+				warn("%s: %s", profile.Remarks, reason)
+			} else if hash, err := happRuleHash(rule); err != nil {
+				warn("%s: routing rule skipped: %v", profile.Remarks, err)
+			} else {
+				plan.Rules = append(plan.Rules, happPlannedRule{Hash: hash, Rule: rule})
+			}
 		}
 
 		if len(plan.DNS) == 0 && len(profile.DNS) > 0 {
@@ -740,8 +839,12 @@ func buildHappPlan(profiles []*happProfileConfig, opts happPlanOptions) (*happPl
 
 // happProfilePrefix gives each profile a unique tag namespace derived from its
 // remark, so two profiles that reuse the same upstream tags never collide.
-func happProfilePrefix(remarks string, used map[string]bool) string {
-	base := strings.TrimSpace(remarks) + happProfileTagSeparator
+func happProfilePrefix(remarks string, used map[string]bool, namespace string) string {
+	base := strings.TrimSpace(remarks)
+	if namespace != "" {
+		base = namespace + happProfileTagSeparator + base
+	}
+	base += happProfileTagSeparator
 	prefix := base
 	for i := 2; used[prefix]; i++ {
 		prefix = base + strconv.Itoa(i) + happProfileTagSeparator
@@ -752,8 +855,11 @@ func happProfilePrefix(remarks string, used map[string]bool) string {
 
 // happInboundTag names the profile's inbound exactly as the Happ client shows
 // it, with a suffix only when two profiles of one feed share a remark.
-func happInboundTag(remarks string, used map[string]bool) string {
+func happInboundTag(remarks string, used map[string]bool, namespace string) string {
 	base := strings.TrimSpace(remarks)
+	if namespace != "" {
+		base = namespace + happProfileTagSeparator + base
+	}
 	tag := base
 	for i := 2; used[tag]; i++ {
 		tag = base + " #" + strconv.Itoa(i)

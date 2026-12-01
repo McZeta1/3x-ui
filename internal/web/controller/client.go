@@ -36,16 +36,18 @@ func parseInboundIdsQuery(raw string) []int {
 }
 
 type ClientController struct {
-	clientService  service.ClientService
-	inboundService service.InboundService
-	xrayService    service.XrayService
-	settingService service.SettingService
-	happGenerator  service.HappLinkGenerator
+	clientService      service.ClientService
+	inboundService     service.InboundService
+	xrayService        service.XrayService
+	settingService     service.SettingService
+	happGenerator      service.HappLinkGenerator
+	happProfileService *service.HappProfileSubscriptionService
 }
 
 func NewClientController(g *gin.RouterGroup) *ClientController {
 	a := &ClientController{}
 	a.happGenerator = service.NewHappService(&a.clientService, &a.settingService)
+	a.happProfileService = service.NewHappProfileSubscriptionService()
 	a.initRouter(g)
 	return a
 }
@@ -61,6 +63,7 @@ func (a *ClientController) initRouter(g *gin.RouterGroup) {
 	g.GET("/usageHistory/:email", a.getUsageHistory)
 	g.GET("/subLinks/:subId", a.getSubLinks)
 	g.GET("/links/:email", a.getClientLinks)
+	g.GET("/whitelistProfiles", a.listWhitelistProfiles)
 	g.POST("/happLink/:id", a.generateHappLink)
 
 	g.POST("/add", a.create)
@@ -72,6 +75,7 @@ func (a *ClientController) initRouter(g *gin.RouterGroup) {
 	g.POST("/:email/attach", a.attach)
 	g.POST("/:email/detach", a.detach)
 	g.POST("/:email/externalLinks", a.setExternalLinks)
+	g.POST("/:email/whitelistProfiles", a.setClientWhitelistProfiles)
 	g.GET("/wireguardDevices", a.wireguardDevices)
 	g.POST("/wireguardDevices", a.addWireguardDevice)
 	g.PUT("/wireguardDevices/limit", a.setWireguardDeviceLimit)
@@ -147,6 +151,10 @@ func (a *ClientController) buildClientPayload(rec *model.ClientRecord) (gin.H, e
 	if err != nil {
 		return nil, err
 	}
+	whitelistIDs, err := a.happProfileService.GetClientWhitelistProfileIDs(rec.Id)
+	if err != nil {
+		return nil, err
+	}
 	flow, err := a.clientService.EffectiveFlow(nil, rec.Id)
 	if err != nil {
 		return nil, err
@@ -161,11 +169,12 @@ func (a *ClientController) buildClientPayload(rec *model.ClientRecord) (gin.H, e
 		return nil, err
 	}
 	return gin.H{
-		"client":           rec,
-		"inboundIds":       inboundIds,
-		"externalLinks":    externalLinks,
-		"usedTraffic":      usedTraffic,
-		"tunnelAllowedIPs": tunnelAllowedIPs,
+		"client":              rec,
+		"inboundIds":          inboundIds,
+		"externalLinks":       externalLinks,
+		"whitelistProfileIds": whitelistIDs,
+		"usedTraffic":         usedTraffic,
+		"tunnelAllowedIPs":    tunnelAllowedIPs,
 	}, nil
 }
 
@@ -361,6 +370,39 @@ func (a *ClientController) setExternalLinks(c *gin.Context) {
 		return
 	}
 	if err := a.clientService.SetExternalLinksByEmail(email, body.ExternalLinks); err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.inboundClientUpdateSuccess"), nil)
+	notifyClientsChanged()
+}
+
+type whitelistProfilesBody struct {
+	ProfileIds []int `json:"profileIds"`
+}
+
+func (a *ClientController) listWhitelistProfiles(c *gin.Context) {
+	list, err := a.happProfileService.ListWhitelistProfiles()
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
+		return
+	}
+	jsonObj(c, list, nil)
+}
+
+func (a *ClientController) setClientWhitelistProfiles(c *gin.Context) {
+	email := c.Param("email")
+	var body whitelistProfilesBody
+	if err := c.ShouldBindJSON(&body); err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	rec, err := a.clientService.GetRecordByEmail(nil, email)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	if err := a.happProfileService.SetClientWhitelistProfiles(rec.Id, body.ProfileIds); err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}

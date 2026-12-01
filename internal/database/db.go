@@ -87,6 +87,8 @@ func allModels() []any {
 		&model.NodePendingReset{},
 		&model.OutboundSubscription{},
 		&model.HappProfileSubscription{},
+		&model.HappWhitelistProfile{},
+		&model.ClientWhitelistProfile{},
 		&model.SubBalancer{},
 		&model.TuicTrafficReceipt{},
 		&model.ClientTrafficWindow{},
@@ -436,9 +438,10 @@ func migrateHappProfileApplyColumns() error {
 		return nil
 	}
 	for column, value := range map[string]string{
-		"apply_state":      "''",
-		"last_apply_error": "''",
-		"last_applied":     "0",
+		"apply_state":           "''",
+		"whitelist_profile_ids": "''",
+		"last_apply_error":      "''",
+		"last_applied":          "0",
 	} {
 		if !db.Migrator().HasColumn(&model.HappProfileSubscription{}, column) {
 			continue

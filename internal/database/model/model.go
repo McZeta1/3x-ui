@@ -1565,16 +1565,19 @@ type OutboundSubscription struct {
 // configurations. Selected profiles are delivered unchanged to Happ clients and
 // applied to the panel's own template as one namespaced set of entities.
 type HappProfileSubscription struct {
-	Id                  int    `json:"id" gorm:"primaryKey;autoIncrement"`
-	Remark              string `json:"remark"`
-	Url                 string `json:"url"`
-	UserAgent           string `json:"userAgent"`
-	XHwid               string `json:"xHwid" gorm:"column:x_hwid"`
-	Enabled             bool   `json:"enabled" gorm:"default:true"`
-	AllowPrivate        bool   `json:"allowPrivate" gorm:"default:false"`
-	AllowInsecure       bool   `json:"allowInsecure" gorm:"default:false"`
-	UpdateInterval      int    `json:"updateInterval" gorm:"default:3600"`
-	SelectedProfileIDs  string `json:"-" gorm:"type:text"`
+	Id                 int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	Remark             string `json:"remark"`
+	Url                string `json:"url"`
+	UserAgent          string `json:"userAgent"`
+	XHwid              string `json:"xHwid" gorm:"column:x_hwid"`
+	Enabled            bool   `json:"enabled" gorm:"default:true"`
+	AllowPrivate       bool   `json:"allowPrivate" gorm:"default:false"`
+	AllowInsecure      bool   `json:"allowInsecure" gorm:"default:false"`
+	UpdateInterval     int    `json:"updateInterval" gorm:"default:3600"`
+	SelectedProfileIDs string `json:"-" gorm:"type:text"`
+	// WhitelistProfileIDs are served to selected clients but never applied to
+	// this panel; their full configs live in HappWhitelistProfile.
+	WhitelistProfileIDs string `json:"-" gorm:"type:text;column:whitelist_profile_ids"`
 	LastFetchedProfiles string `json:"-" gorm:"type:text"`
 	LastUpdated         int64  `json:"lastUpdated"`
 	LastAttempt         int64  `json:"lastAttempt"`
@@ -1587,6 +1590,31 @@ type HappProfileSubscription struct {
 	CreatedAt      int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
 	UpdatedAt      int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
 }
+
+// HappWhitelistProfile is one provider profile stored for client-side use. It
+// bypasses the panel: clients import its outbounds and balancers directly.
+type HappWhitelistProfile struct {
+	Id        int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	SourceId  int    `json:"sourceId" gorm:"column:source_id;index;uniqueIndex:idx_happ_whitelist_source_profile,priority:1"`
+	ProfileId string `json:"profileId" gorm:"column:profile_id;uniqueIndex:idx_happ_whitelist_source_profile,priority:2"`
+	Remark    string `json:"remark"`
+	RawJSON   string `json:"-" gorm:"column:raw_json;type:text"`
+	Enabled   bool   `json:"enabled" gorm:"default:true"`
+	CreatedAt int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
+	UpdatedAt int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
+}
+
+func (HappWhitelistProfile) TableName() string { return "happ_whitelist_profiles" }
+
+// ClientWhitelistProfile assigns one whitelist profile to one client record.
+type ClientWhitelistProfile struct {
+	Id                 int   `json:"id" gorm:"primaryKey;autoIncrement"`
+	ClientId           int   `json:"clientId" gorm:"column:client_id;index;uniqueIndex:idx_client_whitelist,priority:1"`
+	WhitelistProfileId int   `json:"whitelistProfileId" gorm:"column:whitelist_profile_id;index;uniqueIndex:idx_client_whitelist,priority:2"`
+	CreatedAt          int64 `json:"createdAt" gorm:"autoCreateTime:milli"`
+}
+
+func (ClientWhitelistProfile) TableName() string { return "client_whitelist_profiles" }
 
 // SubBalancer is one extra JSON-subscription config document whose members are
 // the selected inbounds' proxy outbounds. SortOrder shares SubSortIndex semantics.

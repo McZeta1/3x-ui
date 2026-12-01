@@ -121,8 +121,6 @@
     "routing": "Маршрутизація",
     "outbounds": "Вихідні",
     "apiDocs": "Документація API",
-    "donate": "Підтримати",
-    "sponsors": "Спонсори",
     "hosts": "Хости",
     "docs": "Документація",
     "openMenu": "Відкрити меню",
@@ -1157,7 +1155,11 @@
       "fieldLimitHwid": "Ліміт HWID",
       "fieldAdTag": "Рекламний тег",
       "fieldGroup": "Група",
-      "changes": "Зміни"
+      "changes": "Зміни",
+      "tabWhitelist": "Whitelist",
+      "whitelistHint": "Select whitelist profiles to include in this client subscription. These profiles connect directly to the provider, bypassing the panel.",
+      "noWhitelistProfiles": "No whitelist profiles have been added in the Happ JSON section yet.",
+      "subHappLinkColumn": "Happ JSON"
     },
     "groups": {
       "name": "Назва",
@@ -2669,15 +2671,6 @@
         "badVlessRoute": "Введіть одне число від 0 до 65535"
       },
       "dragToReorder": "Перетягніть, щоб змінити порядок {name}"
-    },
-    "sponsors": {
-      "title": "Спонсори",
-      "intro": "Компанії, що підтримують розробку 3X-UI. Спонсорські посилання відкриваються в новій вкладці.",
-      "become": "Стати спонсором",
-      "tag": "Спонсор",
-      "visit": "Перейти",
-      "yourBrand": "Тут може бути ваш бренд",
-      "yourBrandText": "Покажіть свою компанію тисячам адміністраторів серверів, які щодня відкривають 3X-UI."
     }
   },
   "tgbot": {

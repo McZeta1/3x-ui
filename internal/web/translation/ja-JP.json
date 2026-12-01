@@ -121,8 +121,6 @@
     "routing": "ルーティング",
     "outbounds": "アウトバウンド",
     "apiDocs": "API ドキュメント",
-    "donate": "寄付",
-    "sponsors": "スポンサー",
     "hosts": "ホスト",
     "docs": "ドキュメント",
     "openMenu": "メニューを開く",
@@ -1157,7 +1155,11 @@
       "fieldLimitHwid": "HWID 上限",
       "fieldAdTag": "広告タグ",
       "fieldGroup": "グループ",
-      "changes": "変更"
+      "changes": "変更",
+      "tabWhitelist": "Whitelist",
+      "whitelistHint": "Select whitelist profiles to include in this client subscription. These profiles connect directly to the provider, bypassing the panel.",
+      "noWhitelistProfiles": "No whitelist profiles have been added in the Happ JSON section yet.",
+      "subHappLinkColumn": "Happ JSON"
     },
     "groups": {
       "name": "名前",
@@ -2669,15 +2671,6 @@
         "badVlessRoute": "0〜65535 の単一の数値を入力してください"
       },
       "dragToReorder": "ドラッグして {name} を並べ替え"
-    },
-    "sponsors": {
-      "title": "スポンサー",
-      "intro": "3X-UI の開発を支援している企業です。スポンサーリンクは新しいタブで開きます。",
-      "become": "スポンサーになる",
-      "tag": "スポンサー",
-      "visit": "訪問",
-      "yourBrand": "ここにあなたのブランドを",
-      "yourBrandText": "毎日 3X-UI を開く何千人ものサーバー管理者に御社をアピールできます。"
     }
   },
   "tgbot": {

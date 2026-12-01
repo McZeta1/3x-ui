@@ -121,8 +121,6 @@
     "routing": "التوجيه",
     "outbounds": "الصادرات",
     "apiDocs": "توثيق API",
-    "donate": "تبرع",
-    "sponsors": "الرعاة",
     "hosts": "المضيفات",
     "docs": "التوثيق",
     "openMenu": "فتح القائمة",
@@ -1157,7 +1155,11 @@
       "fieldLimitHwid": "حد HWID",
       "fieldAdTag": "وسم الإعلان",
       "fieldGroup": "المجموعة",
-      "changes": "التغييرات"
+      "changes": "التغييرات",
+      "tabWhitelist": "Whitelist",
+      "whitelistHint": "Select whitelist profiles to include in this client subscription. These profiles connect directly to the provider, bypassing the panel.",
+      "noWhitelistProfiles": "No whitelist profiles have been added in the Happ JSON section yet.",
+      "subHappLinkColumn": "Happ JSON"
     },
     "groups": {
       "name": "الاسم",
@@ -2669,15 +2671,6 @@
         "badVlessRoute": "أدخل رقماً واحداً بين 0 و65535"
       },
       "dragToReorder": "اسحب لتغيير ترتيب {name}"
-    },
-    "sponsors": {
-      "title": "الرعاة",
-      "intro": "شركات تدعم تطوير 3X-UI. تُفتح روابط الرعاة في علامة تبويب جديدة.",
-      "become": "كن راعيًا",
-      "tag": "راعٍ",
-      "visit": "زيارة",
-      "yourBrand": "علامتك التجارية هنا",
-      "yourBrandText": "ضع شركتك أمام آلاف مسؤولي الخوادم الذين يفتحون 3X-UI كل يوم."
     }
   },
   "tgbot": {

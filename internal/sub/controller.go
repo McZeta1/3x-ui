@@ -21,8 +21,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
+	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 )
 
 const (
@@ -85,12 +87,12 @@ type SUBController struct {
 	subEncrypt         bool
 	updateInterval     string
 
-	subService      *SubService
-	subJsonService  *SubJsonService
-	subClashService *SubClashService
+	subService         *SubService
+	subJsonService     *SubJsonService
+	subClashService    *SubClashService
 	happProfileService *service.HappProfileSubscriptionService
-	clientService   service.ClientService
-	settingService  service.SettingService
+	clientService      service.ClientService
+	settingService     service.SettingService
 
 	subTemplateMu    sync.RWMutex
 	subTemplateCache map[string]*cachedSubTemplate
@@ -351,9 +353,9 @@ func NewSUBController(g *gin.RouterGroup, options ...SUBControllerOption) *SUBCo
 		subEncrypt:         config.subEncrypt,
 		updateInterval:     config.updateInterval,
 
-		subService:      sub,
-		subJsonService:  subJsonSvc,
-		subClashService: NewSubClashService(config.subClashEnableRouting, config.subClashRules, config.subClashRemoteDNS, sub),
+		subService:         sub,
+		subJsonService:     subJsonSvc,
+		subClashService:    NewSubClashService(config.subClashEnableRouting, config.subClashRules, config.subClashRemoteDNS, sub),
 		happProfileService: service.NewHappProfileSubscriptionService(),
 
 		subTemplateCache:     map[string]*cachedSubTemplate{},
@@ -531,6 +533,14 @@ func (a *SUBController) subs(c *gin.Context) {
 	}
 	if !a.enforceHwid(c, format) {
 		return
+	}
+	// Keep the client's existing subscription URL: Happ receives one JSON array
+	// containing both the panel's own inbounds and its selected whitelists.
+	if IsHappClient(userAgent) {
+		if _, host, _, _ := a.subService.ResolveRequest(c); a.serveUnifiedHapp(c, c.Param("subid"), host) {
+			logSubscriptionRoute(userAgent, "happ-json")
+			return
+		}
 	}
 	if format == hwidClash && a.serveClashBody(c, false, false) {
 		a.recordSubscriptionFetch(c)
@@ -882,6 +892,11 @@ func (a *SUBController) subJsons(c *gin.Context) {
 	if !a.enforceHwid(c, hwidJSON) {
 		return
 	}
+	if IsHappClient(c.GetHeader("User-Agent")) {
+		if _, host, _, _ := a.subService.ResolveRequest(c); a.serveUnifiedHapp(c, c.Param("subid"), host) {
+			return
+		}
+	}
 	a.serveJson(c, a.jsonAlwaysArray, "text/plain; charset=utf-8")
 }
 
@@ -919,11 +934,55 @@ func (a *SUBController) serveJsonBody(c *gin.Context, alwaysReturnArray bool, co
 	return true
 }
 
+func happSubscriberUsable(records []*model.ClientRecord, traffic xray.ClientTraffic, nowMillis int64) bool {
+	if traffic.Total > 0 && traffic.Up+traffic.Down >= traffic.Total {
+		return false
+	}
+	for _, record := range records {
+		if record == nil || !record.Enable {
+			continue
+		}
+		if record.ExpiryTime > 0 && record.ExpiryTime <= nowMillis {
+			continue
+		}
+		if record.TotalGB > 0 && traffic.Up+traffic.Down >= record.TotalGB {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
 // happJson serves selected complete Xray JSON profiles from external feeds.
-// It deliberately reuses the same client/HWID validation and subscription
-// fetch accounting as the built-in JSON endpoint.
+// The subId must name an enabled, unexpired client that still has quota; the
+// endpoint is otherwise a public dump of every configured provider profile.
 func (a *SUBController) happJson(c *gin.Context) {
 	if !a.enforceHwid(c, hwidJSON) {
+		return
+	}
+	_, host, _, _ := a.subService.ResolveRequest(c)
+	subID := c.Param("subid")
+	links, _, _, traffic, err := a.subService.GetSubs(subID, host)
+	if err != nil {
+		writeSubError(c, err)
+		return
+	}
+	nowMillis := time.Now().UnixMilli()
+	records, err := a.clientService.GetRecordsBySubID(subID)
+	if err != nil {
+		writeSubError(c, err)
+		return
+	}
+	whitelist, err := a.happProfileService.GetWhitelistProfilesForSubID(subID)
+	if err != nil {
+		logger.Warningf("Happ whitelist subscription read failed: %v", err)
+		c.Status(http.StatusInternalServerError)
+		return
+	}
+	// A whitelist-only client has no panel links; it must still receive its
+	// provider configs instead of a 404.
+	if !happSubscriberUsable(records, traffic, nowMillis) || (len(links) == 0 && len(whitelist) == 0) {
+		c.Status(http.StatusNotFound)
 		return
 	}
 	profiles, err := a.happProfileService.GetSelectedProfiles()
@@ -931,6 +990,12 @@ func (a *SUBController) happJson(c *gin.Context) {
 		logger.Warningf("Happ JSON subscription read failed: %v", err)
 		c.Status(http.StatusInternalServerError)
 		return
+	}
+	for i, profile := range profiles {
+		profiles[i] = sanitizeHappWhitelist(profile)
+	}
+	for _, profile := range whitelist {
+		profiles = append(profiles, sanitizeHappWhitelist(profile))
 	}
 	if len(profiles) == 0 {
 		c.Status(http.StatusNotFound)
@@ -945,6 +1010,7 @@ func (a *SUBController) happJson(c *gin.Context) {
 	// Do not apply the panel-wide Routing header here: every document already
 	// contains its own DNS, routing rules and balancers. An additional global
 	// Happ routing header could override the provider's per-profile behaviour.
+	c.Header("Subscription-Userinfo", a.subService.ForRequest(host).subscriptionUserinfo(traffic))
 	c.Header("Profile-Update-Interval", a.updateInterval)
 	c.Header("Content-Type", "application/json; charset=utf-8")
 	c.Header("Cache-Control", "no-store")

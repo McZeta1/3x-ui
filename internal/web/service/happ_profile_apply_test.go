@@ -454,6 +454,19 @@ func TestHappApplyRemovesProviderGlobals(t *testing.T) {
 	if pingConfig["timeout"] != "9s" || pingConfig["interval"] != "9m" {
 		t.Fatalf("panel pingConfig was replaced: %v", pingConfig)
 	}
+
+	if err := (&HappProfileSubscriptionService{}).Delete(sourceID); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	afterDelete := happTemplateMap(t)
+	burst, _ = afterDelete["burstObservatory"].(map[string]any)
+	if burst == nil {
+		t.Fatal("the panel's own observatory block was removed with the source")
+	}
+	subjects, _ = burst["subjectSelector"].([]any)
+	if !happAnyStringEquals(subjects, "panel-subject") || happAnyStringEquals(subjects, "Alpha · proxy") {
+		t.Fatalf("burstObservatory subjects after delete = %v, want only the panel's own", subjects)
+	}
 }
 
 func happAnyStringEquals(values []any, want string) bool {

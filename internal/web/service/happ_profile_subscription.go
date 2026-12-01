@@ -35,15 +35,16 @@ var (
 
 // HappProfileSourceInput is used by the panel API to add or preview a source.
 type HappProfileSourceInput struct {
-	Remark             string   `json:"remark"`
-	URL                string   `json:"url"`
-	UserAgent          string   `json:"userAgent"`
-	XHwid              string   `json:"xHwid"`
-	AllowPrivate       bool     `json:"allowPrivate"`
-	AllowInsecure      bool     `json:"allowInsecure"`
-	Enabled            *bool    `json:"enabled"`
-	UpdateInterval     int      `json:"updateInterval"`
-	SelectedProfileIDs []string `json:"selectedProfileIds"`
+	Remark              string   `json:"remark"`
+	URL                 string   `json:"url"`
+	UserAgent           string   `json:"userAgent"`
+	XHwid               string   `json:"xHwid"`
+	AllowPrivate        bool     `json:"allowPrivate"`
+	AllowInsecure       bool     `json:"allowInsecure"`
+	Enabled             *bool    `json:"enabled"`
+	UpdateInterval      int      `json:"updateInterval"`
+	SelectedProfileIDs  []string `json:"selectedProfileIds"`
+	WhitelistProfileIDs []string `json:"whitelistProfileIds"`
 }
 
 // HappProfileInfo contains safe metadata for the admin UI. It deliberately
@@ -56,25 +57,26 @@ type HappProfileInfo struct {
 
 // HappProfileSubscriptionView is the admin-facing representation of a source.
 type HappProfileSubscriptionView struct {
-	Id                 int               `json:"id"`
-	Remark             string            `json:"remark"`
-	Url                string            `json:"url"`
-	UserAgent          string            `json:"userAgent"`
-	XHwid              string            `json:"xHwid"`
-	Enabled            bool              `json:"enabled"`
-	AllowPrivate       bool              `json:"allowPrivate"`
-	AllowInsecure      bool              `json:"allowInsecure"`
-	UpdateInterval     int               `json:"updateInterval"`
-	SelectedProfileIDs []string          `json:"selectedProfileIds"`
-	Profiles           []HappProfileInfo `json:"profiles"`
-	LastUpdated        int64             `json:"lastUpdated"`
-	LastError          string            `json:"lastError"`
-	LastApplied        int64             `json:"lastApplied"`
-	LastApplyError     string            `json:"lastApplyError"`
-	AppliedOutbounds   int               `json:"appliedOutbounds"`
-	AppliedBalancers   int               `json:"appliedBalancers"`
-	AppliedRules       int               `json:"appliedRules"`
-	AppliedInbounds    int               `json:"appliedInbounds"`
+	Id                  int               `json:"id"`
+	Remark              string            `json:"remark"`
+	Url                 string            `json:"url"`
+	UserAgent           string            `json:"userAgent"`
+	XHwid               string            `json:"xHwid"`
+	Enabled             bool              `json:"enabled"`
+	AllowPrivate        bool              `json:"allowPrivate"`
+	AllowInsecure       bool              `json:"allowInsecure"`
+	UpdateInterval      int               `json:"updateInterval"`
+	SelectedProfileIDs  []string          `json:"selectedProfileIds"`
+	WhitelistProfileIDs []string          `json:"whitelistProfileIds"`
+	Profiles            []HappProfileInfo `json:"profiles"`
+	LastUpdated         int64             `json:"lastUpdated"`
+	LastError           string            `json:"lastError"`
+	LastApplied         int64             `json:"lastApplied"`
+	LastApplyError      string            `json:"lastApplyError"`
+	AppliedOutbounds    int               `json:"appliedOutbounds"`
+	AppliedBalancers    int               `json:"appliedBalancers"`
+	AppliedRules        int               `json:"appliedRules"`
+	AppliedInbounds     int               `json:"appliedInbounds"`
 }
 
 type HappProfileSubscriptionService struct{}
@@ -130,11 +132,22 @@ func (s *HappProfileSubscriptionService) Create(input HappProfileSourceInput) (*
 	if err != nil {
 		return nil, err
 	}
+	whitelist, err := validateHappProfileSelection(input.WhitelistProfileIDs, infos)
+	if err != nil {
+		return nil, err
+	}
+	if err := happSelectionsDisjoint(selected, whitelist); err != nil {
+		return nil, err
+	}
 	rawJSON, err := json.Marshal(rawProfiles)
 	if err != nil {
 		return nil, err
 	}
 	selectedJSON, err := json.Marshal(selected)
+	if err != nil {
+		return nil, err
+	}
+	whitelistJSON, err := json.Marshal(whitelist)
 	if err != nil {
 		return nil, err
 	}
@@ -152,6 +165,7 @@ func (s *HappProfileSubscriptionService) Create(input HappProfileSourceInput) (*
 		AllowInsecure:       input.AllowInsecure,
 		UpdateInterval:      interval,
 		SelectedProfileIDs:  string(selectedJSON),
+		WhitelistProfileIDs: string(whitelistJSON),
 		LastFetchedProfiles: string(rawJSON),
 		LastUpdated:         time.Now().Unix(),
 		LastAttempt:         time.Now().Unix(),
@@ -166,7 +180,10 @@ func (s *HappProfileSubscriptionService) Create(input HappProfileSourceInput) (*
 			return nil, err
 		}
 	}
-	if enabled && len(selected) > 0 {
+	if err := s.syncWhitelistProfiles(row); err != nil {
+		return nil, err
+	}
+	if enabled {
 		happProfileRefreshMu.Lock()
 		_, applyErr := s.applyLocked(row)
 		if applyErr != nil {
@@ -196,7 +213,7 @@ func (s *HappProfileSubscriptionService) List() ([]HappProfileSubscriptionView, 
 	return out, nil
 }
 
-func (s *HappProfileSubscriptionService) SetSelection(id int, ids []string) error {
+func (s *HappProfileSubscriptionService) SetSelection(id int, ids, whitelistIDs []string) error {
 	happProfileRefreshMu.Lock()
 	defer happProfileRefreshMu.Unlock()
 
@@ -216,17 +233,35 @@ func (s *HappProfileSubscriptionService) SetSelection(id int, ids []string) erro
 	if err != nil {
 		return err
 	}
+	whitelist, err := validateHappProfileSelection(whitelistIDs, infos)
+	if err != nil {
+		return err
+	}
+	if err := happSelectionsDisjoint(selected, whitelist); err != nil {
+		return err
+	}
 	encoded, err := json.Marshal(selected)
 	if err != nil {
 		return err
 	}
+	whitelistJSON, err := json.Marshal(whitelist)
+	if err != nil {
+		return err
+	}
 	if err := database.GetDB().Model(&model.HappProfileSubscription{}).
-		Where("id = ?", id).Update("selected_profile_ids", string(encoded)).Error; err != nil {
+		Where("id = ?", id).Updates(map[string]any{
+		"selected_profile_ids":  string(encoded),
+		"whitelist_profile_ids": string(whitelistJSON),
+	}).Error; err != nil {
 		return err
 	}
 	// A selection change is what decides which entities the panel should hold,
 	// so apply it right away; a failure stays visible on the source row.
 	row.SelectedProfileIDs = string(encoded)
+	row.WhitelistProfileIDs = string(whitelistJSON)
+	if err := s.syncWhitelistProfiles(&row); err != nil {
+		return err
+	}
 	if row.Enabled {
 		if _, applyErr := s.applyLocked(&row); applyErr != nil {
 			s.recordApplyError(row.Id, applyErr)
@@ -256,8 +291,11 @@ func (s *HappProfileSubscriptionService) SetEnabled(id int, enabled bool) error 
 	if result.RowsAffected == 0 {
 		return gorm.ErrRecordNotFound
 	}
+	row.Enabled = enabled
+	if err := s.syncWhitelistProfiles(&row); err != nil {
+		return err
+	}
 	if enabled {
-		row.Enabled = true
 		if _, applyErr := s.applyLocked(&row); applyErr != nil {
 			s.recordApplyError(row.Id, applyErr)
 		}
@@ -283,7 +321,7 @@ func (s *HappProfileSubscriptionService) Delete(id int) error {
 	if result.RowsAffected == 0 {
 		return gorm.ErrRecordNotFound
 	}
-	return nil
+	return s.deleteWhitelistProfilesForSource(id)
 }
 
 func (s *HappProfileSubscriptionService) Refresh(id int) ([]HappProfileInfo, error) {
@@ -307,11 +345,16 @@ func (s *HappProfileSubscriptionService) Refresh(id int) ([]HappProfileInfo, err
 	// may remove or rename a profile; that must not prevent the rest of the feed
 	// from refreshing successfully.
 	selected := retainAvailableHappProfileSelection(decodeSelectedHappIDs(row.SelectedProfileIDs), infos)
+	whitelist := retainAvailableHappProfileSelection(decodeSelectedHappIDs(row.WhitelistProfileIDs), infos)
 	profilesJSON, err := json.Marshal(rawProfiles)
 	if err != nil {
 		return nil, err
 	}
 	selectedJSON, err := json.Marshal(selected)
+	if err != nil {
+		return nil, err
+	}
+	whitelistJSON, err := json.Marshal(whitelist)
 	if err != nil {
 		return nil, err
 	}
@@ -322,6 +365,7 @@ func (s *HappProfileSubscriptionService) Refresh(id int) ([]HappProfileInfo, err
 			"url":                   cleanURL,
 			"last_fetched_profiles": string(profilesJSON),
 			"selected_profile_ids":  string(selectedJSON),
+			"whitelist_profile_ids": string(whitelistJSON),
 			"last_updated":          now,
 			"last_attempt":          now,
 			"last_error":            "",
@@ -336,7 +380,11 @@ func (s *HappProfileSubscriptionService) Refresh(id int) ([]HappProfileInfo, err
 	// rotated UUIDs, ports and keys reach the panel without a second click.
 	row.LastFetchedProfiles = string(profilesJSON)
 	row.SelectedProfileIDs = string(selectedJSON)
-	if row.Enabled && len(selected) > 0 {
+	row.WhitelistProfileIDs = string(whitelistJSON)
+	if err := s.syncWhitelistProfiles(&row); err != nil {
+		return nil, err
+	}
+	if row.Enabled {
 		if _, applyErr := s.applyLocked(&row); applyErr != nil {
 			s.recordApplyError(row.Id, applyErr)
 		}
@@ -414,25 +462,26 @@ func buildHappProfileSubscriptionView(row *model.HappProfileSubscription) (*Happ
 	}
 	state := decodeHappApplyState(row.ApplyState)
 	return &HappProfileSubscriptionView{
-		Id:                 row.Id,
-		Remark:             row.Remark,
-		Url:                row.Url,
-		UserAgent:          row.UserAgent,
-		XHwid:              row.XHwid,
-		Enabled:            row.Enabled,
-		AllowPrivate:       row.AllowPrivate,
-		AllowInsecure:      row.AllowInsecure,
-		UpdateInterval:     row.UpdateInterval,
-		SelectedProfileIDs: decodeSelectedHappIDs(row.SelectedProfileIDs),
-		Profiles:           infos,
-		LastUpdated:        row.LastUpdated,
-		LastError:          row.LastError,
-		LastApplied:        row.LastApplied,
-		LastApplyError:     row.LastApplyError,
-		AppliedOutbounds:   len(state.Outbounds),
-		AppliedBalancers:   len(state.Balancers),
-		AppliedRules:       len(state.Rules),
-		AppliedInbounds:    len(state.Inbounds),
+		Id:                  row.Id,
+		Remark:              row.Remark,
+		Url:                 row.Url,
+		UserAgent:           row.UserAgent,
+		XHwid:               row.XHwid,
+		Enabled:             row.Enabled,
+		AllowPrivate:        row.AllowPrivate,
+		AllowInsecure:       row.AllowInsecure,
+		UpdateInterval:      row.UpdateInterval,
+		SelectedProfileIDs:  decodeSelectedHappIDs(row.SelectedProfileIDs),
+		WhitelistProfileIDs: decodeSelectedHappIDs(row.WhitelistProfileIDs),
+		Profiles:            infos,
+		LastUpdated:         row.LastUpdated,
+		LastError:           row.LastError,
+		LastApplied:         row.LastApplied,
+		LastApplyError:      row.LastApplyError,
+		AppliedOutbounds:    len(state.Outbounds),
+		AppliedBalancers:    len(state.Balancers),
+		AppliedRules:        len(state.Rules),
+		AppliedInbounds:     len(state.Inbounds),
 	}, nil
 }
 

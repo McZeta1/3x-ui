@@ -114,7 +114,7 @@ func TestHappSelectionChangeRemovesDeselectedProfile(t *testing.T) {
 	if _, err := svc.Apply(sourceID); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
-	if err := svc.SetSelection(sourceID, happProfileIDs(t, alpha)); err != nil {
+	if err := svc.SetSelection(sourceID, happProfileIDs(t, alpha), nil); err != nil {
 		t.Fatalf("SetSelection: %v", err)
 	}
 

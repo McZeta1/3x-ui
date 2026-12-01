@@ -121,8 +121,6 @@
     "routing": "路由",
     "outbounds": "出站",
     "apiDocs": "API 文档",
-    "donate": "捐赠",
-    "sponsors": "赞助商",
     "hosts": "主机",
     "docs": "文档",
     "openMenu": "打开菜单",
@@ -1157,7 +1155,11 @@
       "fieldLimitHwid": "HWID 上限",
       "fieldAdTag": "广告标签",
       "fieldGroup": "分组",
-      "changes": "变更"
+      "changes": "变更",
+      "tabWhitelist": "Whitelist",
+      "whitelistHint": "Select whitelist profiles to include in this client subscription. These profiles connect directly to the provider, bypassing the panel.",
+      "noWhitelistProfiles": "No whitelist profiles have been added in the Happ JSON section yet.",
+      "subHappLinkColumn": "Happ JSON"
     },
     "groups": {
       "name": "名称",
@@ -2669,15 +2671,6 @@
         "badVlessRoute": "请输入 0 到 65535 之间的单个数字"
       },
       "dragToReorder": "拖动以重新排列 {name}"
-    },
-    "sponsors": {
-      "title": "赞助商",
-      "intro": "支持 3X-UI 开发的公司。赞助链接将在新标签页中打开。",
-      "become": "成为赞助商",
-      "tag": "赞助",
-      "visit": "访问",
-      "yourBrand": "您的品牌展示位",
-      "yourBrandText": "让每天打开 3X-UI 的数千名服务器管理员看到您的公司。"
     }
   },
   "tgbot": {

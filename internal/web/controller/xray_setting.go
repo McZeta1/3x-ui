@@ -726,13 +726,14 @@ func (a *XraySettingController) setHappProfileSelection(c *gin.Context) {
 		return
 	}
 	var input struct {
-		SelectedProfileIDs []string `json:"selectedProfileIds"`
+		SelectedProfileIDs  []string `json:"selectedProfileIds"`
+		WhitelistProfileIDs []string `json:"whitelistProfileIds"`
 	}
 	if err := c.ShouldBindJSON(&input); err != nil {
 		jsonMsg(c, "Invalid profile selection", err)
 		return
 	}
-	if err := a.HappProfileService.SetSelection(id, input.SelectedProfileIDs); err != nil {
+	if err := a.HappProfileService.SetSelection(id, input.SelectedProfileIDs, input.WhitelistProfileIDs); err != nil {
 		jsonMsg(c, "Failed to save Happ profile selection", err)
 		return
 	}

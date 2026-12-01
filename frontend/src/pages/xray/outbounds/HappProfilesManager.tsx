@@ -8,6 +8,7 @@ import {
   InputNumber,
   Modal,
   Popconfirm,
+  Select,
   Space,
   Spin,
   Switch,
@@ -46,6 +47,7 @@ interface HappProfileSource {
   allowInsecure: boolean;
   updateInterval: number;
   selectedProfileIds: string[];
+  whitelistProfileIds: string[];
   profiles: HappProfileInfo[];
   lastUpdated: number;
   lastError: string;
@@ -99,19 +101,34 @@ function ProfileSelection({
   onSave,
 }: {
   source: HappProfileSource;
-  onSave: (id: number, profileIds: string[]) => Promise<void>;
+  onSave: (id: number, profileIds: string[], whitelistIds: string[]) => Promise<void>;
 }) {
   const [selected, setSelected] = useState<string[]>(source.selectedProfileIds || []);
+  const [whitelist, setWhitelist] = useState<string[]>(source.whitelistProfileIds || []);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     setSelected(source.selectedProfileIds || []);
-  }, [source.selectedProfileIds]);
+    setWhitelist(source.whitelistProfileIds || []);
+  }, [source.selectedProfileIds, source.whitelistProfileIds]);
+
+  function groupOf(id: string): 'panel' | 'whitelist' | undefined {
+    if (selected.includes(id)) return 'panel';
+    if (whitelist.includes(id)) return 'whitelist';
+    return undefined;
+  }
+
+  function setGroup(id: string, group: 'panel' | 'whitelist' | undefined) {
+    setSelected((current) => current.filter((value) => value !== id));
+    setWhitelist((current) => current.filter((value) => value !== id));
+    if (group === 'panel') setSelected((current) => [...current, id]);
+    if (group === 'whitelist') setWhitelist((current) => [...current, id]);
+  }
 
   async function save() {
     setSaving(true);
     try {
-      await onSave(source.id, selected);
+      await onSave(source.id, selected, whitelist);
     } finally {
       setSaving(false);
     }
@@ -120,11 +137,33 @@ function ProfileSelection({
   return (
     <Space direction="vertical" style={{ width: '100%' }} size="small">
       <Space wrap>
-        <Tag color="blue">Selected: {selected.length}/{source.profiles.length}</Tag>
-        <Button size="small" onClick={() => setSelected(source.profiles.map((p) => p.id))}>
-          Select all
+        <Tag color="blue">Panel: {selected.length}/{source.profiles.length}</Tag>
+        <Tag color="gold">Whitelist: {whitelist.length}</Tag>
+        <Button
+          size="small"
+          onClick={() => {
+            setSelected(source.profiles.map((p) => p.id));
+            setWhitelist([]);
+          }}
+        >
+          All to panel
         </Button>
-        <Button size="small" onClick={() => setSelected([])}>
+        <Button
+          size="small"
+          onClick={() => {
+            setSelected([]);
+            setWhitelist(source.profiles.map((p) => p.id));
+          }}
+        >
+          All to whitelist
+        </Button>
+        <Button
+          size="small"
+          onClick={() => {
+            setSelected([]);
+            setWhitelist([]);
+          }}
+        >
           Clear
         </Button>
         <Button
@@ -138,30 +177,37 @@ function ProfileSelection({
         </Button>
       </Space>
 
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-          gap: 8,
-        }}
-      >
+      <div style={{ maxHeight: 360, overflow: 'auto' }}>
         {source.profiles.map((profile) => (
-          <Checkbox
+          <div
             key={profile.id}
-            checked={selected.includes(profile.id)}
-            onChange={(event) => {
-              setSelected((current) =>
-                event.target.checked
-                  ? [...current, profile.id]
-                  : current.filter((id) => id !== profile.id),
-              );
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              padding: '4px 0',
             }}
           >
-            <span>{profile.remarks}</span>
-            <Typography.Text type="secondary" style={{ marginLeft: 6 }}>
-              ({profile.outboundCount} outbounds)
-            </Typography.Text>
-          </Checkbox>
+            <span>
+              {profile.remarks}
+              <Typography.Text type="secondary" style={{ marginLeft: 6 }}>
+                ({profile.outboundCount} outbounds)
+              </Typography.Text>
+            </span>
+            <Select
+              size="small"
+              style={{ width: 130 }}
+              allowClear
+              placeholder="Not used"
+              value={groupOf(profile.id)}
+              onChange={(value) => setGroup(profile.id, value)}
+              options={[
+                { value: 'panel', label: 'Panel' },
+                { value: 'whitelist', label: 'Whitelist' },
+              ]}
+            />
+          </div>
         ))}
       </div>
     </Space>
@@ -339,10 +385,14 @@ export default function HappProfilesManager({
     }
   }
 
-  async function saveSelection(id: number, selectedProfileIds: string[]) {
+  async function saveSelection(
+    id: number,
+    selectedProfileIds: string[],
+    whitelistProfileIds: string[],
+  ) {
     const response = await HttpUtil.post<unknown>(
       `/panel/api/xray/happ-profiles/${id}/selection`,
-      { selectedProfileIds },
+      { selectedProfileIds, whitelistProfileIds },
       JSON_POST_OPTIONS,
     );
 
@@ -492,7 +542,7 @@ export default function HappProfilesManager({
             type="info"
             showIcon
             message="Import complete Xray profiles"
-            description="Enter the provider URL and, when required, the same User-Agent and X-HWID that the Happ client sends. Preview profiles downloads the provider JSON and lists available profiles; it does not save the source. Select profiles, then click Save subscription: the selected profiles are applied to the panel immediately — their outbounds, balancers and observatory keep the profile name as a prefix, every profile also becomes one vless inbound named after the profile with the node's transport and security, and that inbound is routed to the profile's own balancer. The provider's per-domain routing rules are not copied: replicating their geosite matchers once per profile prevents Xray from starting. Every later refresh updates those entities by name and deletes only what the provider itself dropped. Use Preview plan to inspect the mapping before it is written."
+            description="Enter the provider URL and, when required, the same User-Agent and X-HWID that the Happ client sends. Preview profiles downloads the provider JSON and lists available profiles; it does not save the source. Select profiles, then click Save subscription: the selected profiles are applied to the panel immediately — their outbounds, balancers and observatory keep the profile name as a prefix, every profile also becomes one inbound with the node's protocol, transport and encryption (TLS uses the panel's own certificate and domain), and that inbound is routed to the profile's own balancer. The provider's per-domain routing rules are not copied: replicating their geosite matchers once per profile prevents Xray from starting. Every later refresh updates those entities by name and deletes only what the provider itself dropped. Profiles can also be assigned to the whitelist group: those keep their full JSON (all outbounds, balancers and routing), are not applied to the panel, and are served only to clients that select them in the Whitelist tab. Clearing the selection and saving removes every entity this source previously added. Use Preview plan to inspect the mapping before it is written."
           />
 
           <Form layout="vertical" size="small">
