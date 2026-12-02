@@ -49,6 +49,12 @@ func (a *SUBController) serveUnifiedHapp(c *gin.Context, subID, host string) boo
 	a.ApplyCommonHeaders(c, subReq.subscriptionUserinfo(traffic), a.updateInterval,
 		metadata.Title, metadata.SupportURL, metadata.ProfileURL, metadata.Announce,
 		a.subEnableRouting, a.subRoutingRules, a.subHideSettings)
+	if IsIncyClient(c.GetHeader("User-Agent")) && a.subIncyEnableRouting && a.subIncyRoutingRules != "" {
+		if rules, _, err := resolveIncyRoutingSource(a.subIncyRoutingRules); err == nil && strings.TrimSpace(rules) != "" {
+			c.Header("Routing", rules)
+			c.Header("Routing-Enable", "true")
+		}
+	}
 	// Whitelist documents carry their own routing; a panel-wide header would
 	// override the provider's balancers and rules.
 	if len(whitelist) > 0 {

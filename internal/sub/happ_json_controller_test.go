@@ -194,30 +194,32 @@ func TestUnifiedHappSubscriptionIncludesPanelAndWhitelist(t *testing.T) {
 	}).Error; err != nil {
 		t.Fatal(err)
 	}
-	req := httptest.NewRequest(http.MethodGet, "/sub/"+subID, nil)
-	req.Host = "panel.example.com"
-	req.Header.Set("User-Agent", "Happ/4.0")
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, body=%s", rec.Code, rec.Body.String())
-	}
-	if got := rec.Header().Get("Content-Type"); !strings.HasPrefix(got, "application/json") {
-		t.Fatalf("Content-Type = %q, want JSON", got)
-	}
-	var profiles []map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &profiles); err != nil {
-		t.Fatalf("body is not JSON profiles: %v (%s)", err, rec.Body.String())
-	}
-	if len(profiles) != 2 {
-		t.Fatalf("profiles = %d, want the panel inbound plus the whitelist profile", len(profiles))
-	}
-	remarks := map[string]bool{}
-	for _, profile := range profiles {
-		remarks[fmt.Sprint(profile["remarks"])] = true
-	}
-	if !remarks["Whitelist unified"] {
-		t.Fatalf("whitelist profile missing from the unified subscription: %v", remarks)
+	for _, ua := range []string{"Happ/4.0", "INCY/1.0.0/ios"} {
+		req := httptest.NewRequest(http.MethodGet, "/sub/"+subID, nil)
+		req.Host = "panel.example.com"
+		req.Header.Set("User-Agent", ua)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s status = %d, body=%s", ua, rec.Code, rec.Body.String())
+		}
+		if got := rec.Header().Get("Content-Type"); !strings.HasPrefix(got, "application/json") {
+			t.Fatalf("%s Content-Type = %q, want JSON", ua, got)
+		}
+		var profiles []map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &profiles); err != nil {
+			t.Fatalf("%s body is not JSON profiles: %v (%s)", ua, err, rec.Body.String())
+		}
+		if len(profiles) != 2 {
+			t.Fatalf("%s profiles = %d, want the panel inbound plus the whitelist profile", ua, len(profiles))
+		}
+		remarks := map[string]bool{}
+		for _, profile := range profiles {
+			remarks[fmt.Sprint(profile["remarks"])] = true
+		}
+		if !remarks["Whitelist unified"] {
+			t.Fatalf("%s whitelist profile missing from the unified subscription: %v", ua, remarks)
+		}
 	}
 }
 

@@ -540,9 +540,9 @@ func (a *SUBController) subs(c *gin.Context) {
 	}
 	// Keep the client's existing subscription URL: Happ receives one JSON array
 	// containing both the panel's own inbounds and its selected whitelists.
-	if IsHappClient(userAgent) {
+	if IsHappClient(userAgent) || IsIncyClient(userAgent) {
 		if _, host, _, _ := a.subService.ResolveRequest(c); a.serveUnifiedHapp(c, c.Param("subid"), host) {
-			logSubscriptionRoute(userAgent, "happ-json")
+			logSubscriptionRoute(userAgent, "unified-json")
 			return
 		}
 	}
@@ -896,7 +896,7 @@ func (a *SUBController) subJsons(c *gin.Context) {
 	if !a.enforceHwid(c, hwidJSON) {
 		return
 	}
-	if IsHappClient(c.GetHeader("User-Agent")) {
+	if ua := c.GetHeader("User-Agent"); IsHappClient(ua) || IsIncyClient(ua) {
 		if _, host, _, _ := a.subService.ResolveRequest(c); a.serveUnifiedHapp(c, c.Param("subid"), host) {
 			return
 		}
