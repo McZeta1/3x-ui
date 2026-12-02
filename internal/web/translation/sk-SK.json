@@ -2158,7 +2158,11 @@
       "wechatReportTime": "Plán prehľadov",
       "wechatReportTimeDesc": "Použite výraz cron alebo predvoľbu ako @daily.",
       "wechatEvents": "Upozornenia na udalosti",
-      "wechatEventsDesc": "Vyberte udalosti pre oznámenia a nastavte prahy upozornení."
+      "wechatEventsDesc": "Vyberte udalosti pre oznámenia a nastavte prahy upozornení.",
+      "subHwidLimitTemplate": "Device limit template",
+      "subHwidLimitTemplateDesc": "Remark used for the dummy config returned when the HWID device limit is reached. Supports {{LIMIT}} and {{REGISTERED}}.",
+      "subDisabledTemplate": "Disabled subscription template",
+      "subDisabledTemplateDesc": "Remark used for the dummy config returned when the client subscription is disabled. Supports the same variables as the remark template."
     },
     "xray": {
       "save": "Uložiť",

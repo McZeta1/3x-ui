@@ -2158,7 +2158,11 @@
       "wechatReportTime": "Report schedule",
       "wechatReportTimeDesc": "Use a cron expression or a preset such as @daily.",
       "wechatEvents": "Event alerts",
-      "wechatEventsDesc": "Choose which panel events send WeChat notifications and set the alert thresholds."
+      "wechatEventsDesc": "Choose which panel events send WeChat notifications and set the alert thresholds.",
+      "subHwidLimitTemplate": "Device limit template",
+      "subHwidLimitTemplateDesc": "Remark used for the dummy config returned when the HWID device limit is reached. Supports {{EMAIL}}, {{LIMIT}}, {{REGISTERED}} and {{SUB_ID}}.",
+      "subDisabledTemplate": "Disabled subscription template",
+      "subDisabledTemplateDesc": "Remark used for the dummy config returned when the client subscription is disabled. Supports the same variables as the remark template."
     },
     "xray": {
       "save": "Save",

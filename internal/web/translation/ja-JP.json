@@ -2037,7 +2037,11 @@
       "wechatReportTime": "レポートのスケジュール",
       "wechatReportTimeDesc": "Cron 式または @daily などのプリセットを使用します。",
       "wechatEvents": "イベントアラート",
-      "wechatEventsDesc": "WeChat 通知を送信するイベントとアラートのしきい値を選択します。"
+      "wechatEventsDesc": "WeChat 通知を送信するイベントとアラートのしきい値を選択します。",
+      "subHwidLimitTemplate": "Device limit template",
+      "subHwidLimitTemplateDesc": "Remark used for the dummy config returned when the HWID device limit is reached. Supports {{LIMIT}} and {{REGISTERED}}.",
+      "subDisabledTemplate": "Disabled subscription template",
+      "subDisabledTemplateDesc": "Remark used for the dummy config returned when the client subscription is disabled. Supports the same variables as the remark template."
     },
     "xray": {
       "importRules": "ルールをインポート",

@@ -2037,7 +2037,11 @@
       "wechatReportTime": "Horario del informe",
       "wechatReportTimeDesc": "Usa una expresión cron o un valor como @daily.",
       "wechatEvents": "Alertas de eventos",
-      "wechatEventsDesc": "Elige los eventos que envían notificaciones y sus umbrales."
+      "wechatEventsDesc": "Elige los eventos que envían notificaciones y sus umbrales.",
+      "subHwidLimitTemplate": "Device limit template",
+      "subHwidLimitTemplateDesc": "Remark used for the dummy config returned when the HWID device limit is reached. Supports {{LIMIT}} and {{REGISTERED}}.",
+      "subDisabledTemplate": "Disabled subscription template",
+      "subDisabledTemplateDesc": "Remark used for the dummy config returned when the client subscription is disabled. Supports the same variables as the remark template."
     },
     "xray": {
       "save": "Guardar configuración",

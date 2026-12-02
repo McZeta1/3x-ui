@@ -302,6 +302,9 @@
           "subClashUserAgentRegex": {
             "type": "string"
           },
+          "subDisabledTemplate": {
+            "type": "string"
+          },
           "subDomain": {
             "type": "string"
           },
@@ -395,6 +398,9 @@
           },
           "subHostSortMode": {
             "example": "inbound-first",
+            "type": "string"
+          },
+          "subHwidLimitTemplate": {
             "type": "string"
           },
           "subHwidRejectWithConfig": {
@@ -776,6 +782,7 @@
           "subClashRules",
           "subClashURI",
           "subClashUserAgentRegex",
+          "subDisabledTemplate",
           "subDomain",
           "subEnable",
           "subEnableRouting",
@@ -807,6 +814,7 @@
           "subHappTunType",
           "subHideSettings",
           "subHostSortMode",
+          "subHwidLimitTemplate",
           "subHwidRejectWithConfig",
           "subIncyAnnounceUrl",
           "subIncyAppAutoDetect",
@@ -1209,6 +1217,9 @@
           "subClashUserAgentRegex": {
             "type": "string"
           },
+          "subDisabledTemplate": {
+            "type": "string"
+          },
           "subDomain": {
             "type": "string"
           },
@@ -1302,6 +1313,9 @@
           },
           "subHostSortMode": {
             "example": "inbound-first",
+            "type": "string"
+          },
+          "subHwidLimitTemplate": {
             "type": "string"
           },
           "subHwidRejectWithConfig": {
@@ -1693,6 +1707,7 @@
           "subClashRules",
           "subClashURI",
           "subClashUserAgentRegex",
+          "subDisabledTemplate",
           "subDomain",
           "subEnable",
           "subEnableRouting",
@@ -1724,6 +1739,7 @@
           "subHappTunType",
           "subHideSettings",
           "subHostSortMode",
+          "subHwidLimitTemplate",
           "subHwidRejectWithConfig",
           "subIncyAnnounceUrl",
           "subIncyAppAutoDetect",

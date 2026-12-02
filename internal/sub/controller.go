@@ -966,9 +966,15 @@ func (a *SUBController) happJson(c *gin.Context) {
 	}
 	_, host, _, _ := a.subService.ResolveRequest(c)
 	subID := c.Param("subid")
-	links, _, _, traffic, err := a.subService.GetSubs(subID, host)
+	subReq := a.subService.ForRequest(host)
+	subReq.subscriptionBody = true
+	links, _, _, traffic, err := subReq.getSubs(subID)
 	if err != nil {
 		writeSubError(c, err)
+		return
+	}
+	if mode := subReq.lastInfoNodeMode; mode == infoNodeExpired || mode == infoNodeDepleted || mode == infoNodeDisabled {
+		a.serveHappStatusJSON(c, subID, host, traffic, subReq.lastInfoNodeRemark)
 		return
 	}
 	nowMillis := time.Now().UnixMilli()

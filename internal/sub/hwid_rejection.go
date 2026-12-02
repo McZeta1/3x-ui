@@ -3,6 +3,8 @@ package sub
 import (
 	"encoding/base64"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -37,6 +39,21 @@ func (a *SUBController) writeHwidRejection(c *gin.Context, result service.HwidGa
 		remark = "Device blocked"
 	case result.NotSupported:
 		remark = "HWID required"
+	case result.LimitReached || result.MaxDevicesReached:
+		tmpl, tmplErr := a.settingService.GetSubHwidLimitTemplate()
+		if tmplErr != nil || strings.TrimSpace(tmpl) == "" {
+			tmpl = service.DefaultSubHwidLimitTemplate
+		}
+		email := ""
+		if records, recErr := a.clientService.GetRecordsBySubID(c.Param("subid")); recErr == nil && len(records) > 0 {
+			email = records[0].Email
+		}
+		remark = strings.NewReplacer(
+			"{{EMAIL}}", email,
+			"{{LIMIT}}", strconv.Itoa(result.Limit),
+			"{{REGISTERED}}", strconv.Itoa(result.Registered),
+			"{{SUB_ID}}", c.Param("subid"),
+		).Replace(tmpl)
 	}
 	node := statusNode{remark: remark, blocked: true}
 	contentType := "text/plain; charset=utf-8"
@@ -66,7 +83,6 @@ func (a *SUBController) writeHwidRejection(c *gin.Context, result service.HwidGa
 	c.Header("Profile-Update-Interval", a.updateInterval)
 	// Rejection headers can make apps discard a successful replacement response.
 	applyHwidHeaders(c, service.HwidGateResult{Active: result.Active})
-	c.Header("Announce", "base64:"+base64.StdEncoding.EncodeToString([]byte(remark)))
 	c.Header("Content-Type", contentType)
 	if c.Request.Method == http.MethodHead {
 		c.Status(http.StatusOK)

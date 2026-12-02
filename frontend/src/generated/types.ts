@@ -86,6 +86,7 @@ export interface AllSetting {
   subClashRules: string;
   subClashURI: string;
   subClashUserAgentRegex: string;
+  subDisabledTemplate: string;
   subDomain: string;
   subEnable: boolean;
   subEnableRouting: boolean;
@@ -117,6 +118,7 @@ export interface AllSetting {
   subHappTunType: string;
   subHideSettings: boolean;
   subHostSortMode: string;
+  subHwidLimitTemplate: string;
   subHwidRejectWithConfig: boolean;
   subIncyAnnounceUrl: string;
   subIncyAppAutoDetect: boolean;
@@ -302,6 +304,7 @@ export interface AllSettingView {
   subClashRules: string;
   subClashURI: string;
   subClashUserAgentRegex: string;
+  subDisabledTemplate: string;
   subDomain: string;
   subEnable: boolean;
   subEnableRouting: boolean;
@@ -333,6 +336,7 @@ export interface AllSettingView {
   subHappTunType: string;
   subHideSettings: boolean;
   subHostSortMode: string;
+  subHwidLimitTemplate: string;
   subHwidRejectWithConfig: boolean;
   subIncyAnnounceUrl: string;
   subIncyAppAutoDetect: boolean;

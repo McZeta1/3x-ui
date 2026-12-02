@@ -43,6 +43,8 @@ const (
 	DefaultRemarkTemplate             = "{{INBOUND}}-{{EMAIL}}|📊{{TRAFFIC_LEFT}}|⏳{{DAYS_LEFT}}D"
 	DefaultSubExpiredTemplate         = "⛔ {{EMAIL}} | Expired: {{EXPIRE_DATE}}"
 	DefaultSubTrafficDepletedTemplate = "🚫 {{EMAIL}} | Traffic Depleted | {{TRAFFIC_USED}}/{{TRAFFIC_TOTAL}}"
+	DefaultSubHwidLimitTemplate       = "📱 Device limit reached"
+	DefaultSubDisabledTemplate        = "⛔ {{EMAIL}} | Subscription disabled"
 	DefaultTrustedProxyCIDRs          = "127.0.0.1/32,::1/128"
 	maxRegexLength                    = 2048
 )
@@ -98,6 +100,8 @@ var defaultValueMap = map[string]string{
 	"subCalendarExpireInclusive":  "false",
 	"subExpiredTemplate":          DefaultSubExpiredTemplate,
 	"subTrafficDepletedTemplate":  DefaultSubTrafficDepletedTemplate,
+	"subHwidLimitTemplate":        DefaultSubHwidLimitTemplate,
+	"subDisabledTemplate":         DefaultSubDisabledTemplate,
 	"timeLocation":                "Local",
 	"tgBotEnable":                 "false",
 	"tgBotToken":                  "",
@@ -882,6 +886,14 @@ func (s *SettingService) GetSubExpiredTemplate() (string, error) {
 
 func (s *SettingService) GetSubTrafficDepletedTemplate() (string, error) {
 	return s.getString("subTrafficDepletedTemplate")
+}
+
+func (s *SettingService) GetSubHwidLimitTemplate() (string, error) {
+	return s.getString("subHwidLimitTemplate")
+}
+
+func (s *SettingService) GetSubDisabledTemplate() (string, error) {
+	return s.getString("subDisabledTemplate")
 }
 
 func (s *SettingService) GetSecret() ([]byte, error) {

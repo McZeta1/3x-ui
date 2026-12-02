@@ -324,7 +324,7 @@ func (s *SubJsonService) GetJson(subId string, host string, alwaysReturnArray bo
 
 	if mode, remark := subReq.resolveInfoNodeRemark(subId, emails, traffic, len(configArray) > 0); mode != infoNodeNone {
 		dummyConfig := s.genStatusNodeConfig(statusNode{remark: remark})
-		if mode == infoNodeExpired || mode == infoNodeDepleted {
+		if mode == infoNodeExpired || mode == infoNodeDepleted || mode == infoNodeDisabled {
 			configArray = []json_util.RawMessage{dummyConfig}
 		} else {
 			configArray = append([]json_util.RawMessage{dummyConfig}, configArray...)

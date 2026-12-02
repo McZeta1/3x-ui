@@ -10,15 +10,22 @@ import (
 
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/link"
+	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 )
 
 // serveUnifiedHapp answers the client's normal subscription URL with complete
 // Xray profiles: each panel link becomes a one-outbound client config and the
 // client's whitelist profiles ride along unchanged.
 func (a *SUBController) serveUnifiedHapp(c *gin.Context, subID, host string) bool {
-	links, _, _, traffic, err := a.subService.GetSubs(subID, host)
+	subReq := a.subService.ForRequest(host)
+	subReq.subscriptionBody = true
+	links, _, _, traffic, err := subReq.getSubs(subID)
 	if err != nil {
 		return false
+	}
+	if mode := subReq.lastInfoNodeMode; mode == infoNodeExpired || mode == infoNodeDepleted || mode == infoNodeDisabled {
+		a.serveHappStatusJSON(c, subID, host, traffic, subReq.lastInfoNodeRemark)
+		return true
 	}
 	whitelist, err := a.happProfileService.GetWhitelistProfilesForSubID(subID)
 	if err != nil {
@@ -37,7 +44,7 @@ func (a *SUBController) serveUnifiedHapp(c *gin.Context, subID, host string) boo
 		return false
 	}
 	scheme, requestHost, hostWithPort, _ := a.subService.ResolveRequest(c)
-	subReq := a.subService.ForRequest(requestHost)
+	subReq = a.subService.ForRequest(requestHost)
 	metadata := a.metadataForSubRequest(func() *SubService { return subReq }, subID, builtinProfileURL(c, scheme, hostWithPort))
 	a.ApplyCommonHeaders(c, subReq.subscriptionUserinfo(traffic), a.updateInterval,
 		metadata.Title, metadata.SupportURL, metadata.ProfileURL, metadata.Announce,
@@ -54,6 +61,18 @@ func (a *SUBController) serveUnifiedHapp(c *gin.Context, subID, host string) boo
 	c.Data(http.StatusOK, "application/json; charset=utf-8", body)
 	a.recordSubscriptionFetch(c)
 	return true
+}
+
+func (a *SUBController) serveHappStatusJSON(c *gin.Context, subID, host string, traffic xray.ClientTraffic, remark string) {
+	body := string(a.subJsonService.genStatusNodeConfig(statusNode{remark: remark}))
+	body = "[" + body + "]"
+	c.Header("Subscription-Userinfo", a.subService.ForRequest(host).subscriptionUserinfo(traffic))
+	c.Header("Profile-Update-Interval", a.updateInterval)
+	c.Header("Content-Type", "application/json; charset=utf-8")
+	c.Header("Cache-Control", "no-store")
+	c.Header("Content-Disposition", `attachment; filename="happ-subscription.json"`)
+	c.Data(http.StatusOK, "application/json; charset=utf-8", []byte(body))
+	a.recordSubscriptionFetch(c)
 }
 
 func happProfilesFromLinks(links []string) []json.RawMessage {

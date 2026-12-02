@@ -470,3 +470,34 @@ func TestSubscriptionHwidStatusHidesUnknownVersusDisabled(t *testing.T) {
 		t.Fatalf("404 body = %q, want empty", disabled.Body.String())
 	}
 }
+
+func TestHwidLimitTemplateAndNoDuplicateAnnounce(t *testing.T) {
+	router, subID := initHwidSubRouter(t, 1, WithSUBEncryption(false))
+	if err := database.GetDB().Create(&model.Setting{Key: "subHwidRejectWithConfig", Value: "true"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := database.GetDB().Create(&model.Setting{Key: "subHwidLimitTemplate", Value: "LIMIT {{LIMIT}}/{{REGISTERED}}"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if rec := requestSub(t, router, http.MethodGet, "/sub/"+subID+"?view=raw", "device-owner", ""); rec.Code != http.StatusOK {
+		t.Fatalf("register owner = %d", rec.Code)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/sub/"+subID+"?view=raw", nil)
+	req.Header.Set("User-Agent", "Happ/4.0")
+	req.Header.Set("X-HWID", "second-device")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("rejection = %d, body=%s", rec.Code, rec.Body)
+	}
+	if got := rec.Header().Get("Announce"); got != "" {
+		t.Fatalf("Announce = %q, want no duplicate header", got)
+	}
+	var configs []map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &configs); err != nil || len(configs) != 1 {
+		t.Fatalf("configs = %s, err=%v", rec.Body, err)
+	}
+	if got := configs[0]["remarks"]; got != "LIMIT 1/1" {
+		t.Fatalf("remarks = %v, want LIMIT 1/1", got)
+	}
+}

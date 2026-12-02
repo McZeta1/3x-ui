@@ -64,6 +64,10 @@ type SubService struct {
 	calendarExpireLocation     *time.Location
 	subExpiredTemplate         string
 	subTrafficDepletedTemplate string
+	subHwidLimitTemplate       string
+	subDisabledTemplate        string
+	lastInfoNodeMode           infoNodeMode
+	lastInfoNodeRemark         string
 	inboundService             service.InboundService
 	settingService             service.SettingService
 	// nodesByID is populated per request from the Node table so
@@ -359,6 +363,12 @@ func (s *SubService) loadRemarkSettings(settings service.SubscriptionRenderSetti
 	if s.subTrafficDepletedTemplate == "" {
 		s.subTrafficDepletedTemplate = service.DefaultSubTrafficDepletedTemplate
 	}
+	if s.subHwidLimitTemplate == "" {
+		s.subHwidLimitTemplate = service.DefaultSubHwidLimitTemplate
+	}
+	if s.subDisabledTemplate == "" {
+		s.subDisabledTemplate = service.DefaultSubDisabledTemplate
+	}
 	if settings.Datepicker != "" {
 		s.datepicker = settings.Datepicker
 	}
@@ -373,6 +383,12 @@ func (s *SubService) loadRemarkSettings(settings service.SubscriptionRenderSetti
 	}
 	if settings.TrafficDepletedTemplate != "" {
 		s.subTrafficDepletedTemplate = settings.TrafficDepletedTemplate
+	}
+	if settings.HwidLimitTemplate != "" {
+		s.subHwidLimitTemplate = settings.HwidLimitTemplate
+	}
+	if settings.DisabledTemplate != "" {
+		s.subDisabledTemplate = settings.DisabledTemplate
 	}
 }
 
@@ -512,6 +528,7 @@ const (
 	infoNodeActive
 	infoNodeExpired
 	infoNodeDepleted
+	infoNodeDisabled
 )
 
 func (s *SubService) resolveInfoNodeRemark(subId string, uniqueEmails []string, traffic xray.ClientTraffic, hasEntries bool) (infoNodeMode, string) {
@@ -529,6 +546,18 @@ func (s *SubService) resolveInfoNodeRemark(subId string, uniqueEmails []string, 
 	ctx := remarkContext{
 		client: model.Client{Email: primaryEmail, SubID: subId},
 		stats:  traffic,
+	}
+
+	if len(uniqueEmails) > 0 && !traffic.Enable {
+		tmpl := s.subDisabledTemplate
+		if tmpl == "" {
+			tmpl = service.DefaultSubDisabledTemplate
+		}
+		remark := expandRemarkVars(tmpl, ctx)
+		if strings.TrimSpace(remark) == "" {
+			remark = "Subscription disabled"
+		}
+		return infoNodeDisabled, remark
 	}
 
 	if isExpired {
@@ -691,9 +720,12 @@ func (s *SubService) getSubs(subId string) ([]string, []string, int64, xray.Clie
 	traffic, lastOnline := s.AggregateTrafficByEmails(uniqueEmails)
 	traffic.Enable = hasEnabledClient
 
-	if mode, remark := s.resolveInfoNodeRemark(subId, uniqueEmails, traffic, len(result) > 0); mode != infoNodeNone {
+	mode, remark := s.resolveInfoNodeRemark(subId, uniqueEmails, traffic, len(result) > 0)
+	s.lastInfoNodeMode = mode
+	s.lastInfoNodeRemark = remark
+	if mode != infoNodeNone {
 		dummyLink := (statusNode{remark: remark}).link()
-		if mode == infoNodeExpired || mode == infoNodeDepleted {
+		if mode == infoNodeExpired || mode == infoNodeDepleted || mode == infoNodeDisabled {
 			return []string{dummyLink}, emails, lastOnline, traffic, nil
 		}
 		result = append([]string{dummyLink}, result...)
@@ -784,6 +816,20 @@ func (s *SubService) AggregateTrafficByEmails(emails []string) (xray.ClientTraff
 	}
 
 	now := time.Now().UnixMilli()
+	// A client can have no traffic row yet (fresh record, imported client); the
+	// configured limits still drive expiry/depletion templates and headers.
+	if len(rows) == 0 {
+		for _, limit := range records {
+			agg.Total += limit.TotalGB
+			if limit.ExpiryTime > 0 {
+				expiry := subscriptionExpiryFromClient(now, limit.ExpiryTime)
+				if agg.ExpiryTime == 0 || expiry < agg.ExpiryTime {
+					agg.ExpiryTime = expiry
+				}
+			}
+		}
+		return agg, lastOnline
+	}
 	first := true
 	for _, ct := range rows {
 		if ct.LastOnline > lastOnline {

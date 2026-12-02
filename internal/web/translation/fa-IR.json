@@ -2037,7 +2037,11 @@
       "wechatReportTime": "زمان‌بندی گزارش",
       "wechatReportTimeDesc": "از عبارت cron یا پیش‌تنظیمی مانند @daily استفاده کنید.",
       "wechatEvents": "هشدارهای رویداد",
-      "wechatEventsDesc": "رویدادهای ارسال اعلان و آستانه هشدار را انتخاب کنید."
+      "wechatEventsDesc": "رویدادهای ارسال اعلان و آستانه هشدار را انتخاب کنید.",
+      "subHwidLimitTemplate": "Device limit template",
+      "subHwidLimitTemplateDesc": "Remark used for the dummy config returned when the HWID device limit is reached. Supports {{LIMIT}} and {{REGISTERED}}.",
+      "subDisabledTemplate": "Disabled subscription template",
+      "subDisabledTemplateDesc": "Remark used for the dummy config returned when the client subscription is disabled. Supports the same variables as the remark template."
     },
     "xray": {
       "save": "ذخیره",

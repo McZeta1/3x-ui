@@ -276,6 +276,9 @@ export const SCHEMAS: Record<string, unknown> = {
       "subClashUserAgentRegex": {
         "type": "string"
       },
+      "subDisabledTemplate": {
+        "type": "string"
+      },
       "subDomain": {
         "type": "string"
       },
@@ -369,6 +372,9 @@ export const SCHEMAS: Record<string, unknown> = {
       },
       "subHostSortMode": {
         "example": "inbound-first",
+        "type": "string"
+      },
+      "subHwidLimitTemplate": {
         "type": "string"
       },
       "subHwidRejectWithConfig": {
@@ -750,6 +756,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "subClashRules",
       "subClashURI",
       "subClashUserAgentRegex",
+      "subDisabledTemplate",
       "subDomain",
       "subEnable",
       "subEnableRouting",
@@ -781,6 +788,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "subHappTunType",
       "subHideSettings",
       "subHostSortMode",
+      "subHwidLimitTemplate",
       "subHwidRejectWithConfig",
       "subIncyAnnounceUrl",
       "subIncyAppAutoDetect",
@@ -1183,6 +1191,9 @@ export const SCHEMAS: Record<string, unknown> = {
       "subClashUserAgentRegex": {
         "type": "string"
       },
+      "subDisabledTemplate": {
+        "type": "string"
+      },
       "subDomain": {
         "type": "string"
       },
@@ -1276,6 +1287,9 @@ export const SCHEMAS: Record<string, unknown> = {
       },
       "subHostSortMode": {
         "example": "inbound-first",
+        "type": "string"
+      },
+      "subHwidLimitTemplate": {
         "type": "string"
       },
       "subHwidRejectWithConfig": {
@@ -1667,6 +1681,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "subClashRules",
       "subClashURI",
       "subClashUserAgentRegex",
+      "subDisabledTemplate",
       "subDomain",
       "subEnable",
       "subEnableRouting",
@@ -1698,6 +1713,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "subHappTunType",
       "subHideSettings",
       "subHostSortMode",
+      "subHwidLimitTemplate",
       "subHwidRejectWithConfig",
       "subIncyAnnounceUrl",
       "subIncyAppAutoDetect",
