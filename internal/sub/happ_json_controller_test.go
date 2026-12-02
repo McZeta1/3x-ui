@@ -250,7 +250,7 @@ func TestHappProfilesFromLinksUsesNativeVlessVnext(t *testing.T) {
 	socksPort := float64(0)
 	for _, raw := range inbounds {
 		inbound, _ := raw.(map[string]any)
-		if inbound["protocol"] == "http" && inbound["port"] == float64(10810) {
+		if inbound["protocol"] == "http" && inbound["port"] == float64(10809) {
 			httpFound = true
 		}
 		if inbound["protocol"] == "socks" {
@@ -260,8 +260,8 @@ func TestHappProfilesFromLinksUsesNativeVlessVnext(t *testing.T) {
 	if !httpFound {
 		t.Fatalf("profile has no HTTP inbound on 10810: %v", inbounds)
 	}
-	if socksPort != float64(20808) {
-		t.Fatalf("socks port = %v, want 20808 to avoid Happ's default 10808", socksPort)
+	if socksPort != float64(10808) {
+		t.Fatalf("socks port = %v, want the same 10808 local port as working provider profiles", socksPort)
 	}
 	user := vnext[0].(map[string]any)["users"].([]any)[0].(map[string]any)
 	if user["id"] != "11111111-2222-4333-8444-555555555555" {

@@ -102,12 +102,12 @@ func happProfilesFromLinks(links []string) []json.RawMessage {
 			"remarks": remark,
 			"inbounds": []any{
 				map[string]any{
-					"tag": "socks", "listen": "127.0.0.1", "port": 20808, "protocol": "socks",
+					"tag": "socks", "listen": "127.0.0.1", "port": 10808, "protocol": "socks",
 					"settings": map[string]any{"udp": true, "auth": "noauth", "userLevel": 8},
 					"sniffing": sniffing,
 				},
 				map[string]any{
-					"tag": "http-10810", "listen": "127.0.0.1", "port": 10810, "protocol": "http",
+					"tag": "http", "listen": "127.0.0.1", "port": 10809, "protocol": "http",
 					"settings": map[string]any{"userLevel": 8, "allowTransparent": false},
 					"sniffing": sniffing,
 				},
@@ -117,9 +117,16 @@ func happProfilesFromLinks(links []string) []json.RawMessage {
 				map[string]any{"tag": "DIRECT", "protocol": "freedom", "settings": map[string]any{}},
 				map[string]any{"tag": "BLOCK", "protocol": "blackhole"},
 			},
-			"routing": map[string]any{"rules": []any{map[string]any{
-				"type": "field", "inboundTag": []any{"socks", "http-10810"}, "outboundTag": "proxy",
-			}}},
+			"dns": map[string]any{
+				"servers":       []any{"https://8.8.8.8/dns-query", "https://77.88.8.8/dns-query"},
+				"queryStrategy": "UseIPv4",
+			},
+			"routing": map[string]any{
+				"domainStrategy": "IPIfNonMatch",
+				"rules": []any{map[string]any{
+					"type": "field", "inboundTag": []any{"socks", "http"}, "outboundTag": "proxy",
+				}},
+			},
 		}
 		encoded, err := json.Marshal(profile)
 		if err != nil {
