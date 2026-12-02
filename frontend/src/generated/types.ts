@@ -8,7 +8,6 @@ export type Protocol = string;
 
 export interface AllSetting {
   datepicker: string;
-  disableClientsOnLimit: boolean;
   discordAdminIds: string;
   discordBotBackup: boolean;
   discordBotEnable: boolean;
@@ -217,7 +216,6 @@ export interface AllSetting {
 
 export interface AllSettingView {
   datepicker: string;
-  disableClientsOnLimit: boolean;
   discordAdminIds: string;
   discordBotBackup: boolean;
   discordBotEnable: boolean;

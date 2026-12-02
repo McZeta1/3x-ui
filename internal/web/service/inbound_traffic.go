@@ -78,7 +78,6 @@ func (s *InboundService) maintainTrafficLocked() (bool, bool, []int, []trafficIn
 		disabledNodeIDs      []int
 		disabledClientsCount int64
 	)
-	disableClients := (&SettingService{}).GetDisableClientsOnLimit()
 	batch := newTrafficMutationBatch()
 	err := database.GetDB().Transaction(func(tx *gorm.DB) error {
 		needRestart0, count, err := s.autoRenewClients(tx, batch)
@@ -89,18 +88,13 @@ func (s *InboundService) maintainTrafficLocked() (bool, bool, []int, []trafficIn
 			logger.Debugf("%v clients renewed", count)
 		}
 
-		needRestart1 := false
-		var nodeIDs []int
-		if disableClients {
-			var disabledCount int64
-			needRestart1, disabledCount, nodeIDs, err = s.disableInvalidClients(tx, batch)
-			if err != nil {
-				return fmt.Errorf("disable invalid clients: %w", err)
-			}
-			if disabledCount > 0 {
-				logger.Debugf("%v clients disabled", disabledCount)
-				disabledClientsCount = disabledCount
-			}
+		needRestart1, count, nodeIDs, err := s.disableInvalidClients(tx, batch)
+		if err != nil {
+			return fmt.Errorf("disable invalid clients: %w", err)
+		}
+		if count > 0 {
+			logger.Debugf("%v clients disabled", count)
+			disabledClientsCount = count
 		}
 
 		needRestart2, count, err := s.disableInvalidInbounds(tx, batch)

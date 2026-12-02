@@ -80,7 +80,6 @@ export class AllSetting {
   externalTrafficInformInterval = 5;
   externalTrafficInformURI = '';
   restartXrayOnClientDisable = true;
-  disableClientsOnLimit = false;
   restartXrayOnClientDepleted = true;
   nodeTrafficFetchTimeout = 4;
   mcpEnable = false;

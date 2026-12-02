@@ -72,6 +72,29 @@ func TestInfoNodeTemplatesReplaceAllHappConfigs(t *testing.T) {
 				}
 			},
 		},
+		{
+			name: "disabled expired", setting: "subExpiredTemplate", template: "EXPIRED {{EMAIL}}", want: "EXPIRED happ@example.com",
+			setup: func(t *testing.T, subID string) {
+				if err := database.GetDB().Model(&model.ClientRecord{}).Where("sub_id = ?", subID).
+					Updates(map[string]any{"enable": false, "expiry_time": time.Now().Add(-time.Hour).UnixMilli()}).Error; err != nil {
+					t.Fatal(err)
+				}
+			},
+		},
+		{
+			name: "disabled depleted", setting: "subTrafficDepletedTemplate", template: "DEPLETED {{EMAIL}}", want: "DEPLETED happ@example.com",
+			setup: func(t *testing.T, subID string) {
+				if err := database.GetDB().Model(&model.ClientRecord{}).Where("sub_id = ?", subID).
+					Update("enable", false).Error; err != nil {
+					t.Fatal(err)
+				}
+				if err := database.GetDB().Create(&xray.ClientTraffic{
+					Email: "happ@example.com", Enable: true, Total: 100, Up: 60, Down: 40,
+				}).Error; err != nil {
+					t.Fatal(err)
+				}
+			},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, subID := seedHappJsonController(t)

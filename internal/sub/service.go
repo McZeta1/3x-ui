@@ -548,18 +548,6 @@ func (s *SubService) resolveInfoNodeRemark(subId string, uniqueEmails []string, 
 		stats:  traffic,
 	}
 
-	if len(uniqueEmails) > 0 && !traffic.Enable {
-		tmpl := s.subDisabledTemplate
-		if tmpl == "" {
-			tmpl = service.DefaultSubDisabledTemplate
-		}
-		remark := expandRemarkVars(tmpl, ctx)
-		if strings.TrimSpace(remark) == "" {
-			remark = "Subscription disabled"
-		}
-		return infoNodeDisabled, remark
-	}
-
 	if isExpired {
 		tmpl := s.subExpiredTemplate
 		if tmpl == "" {
@@ -582,6 +570,18 @@ func (s *SubService) resolveInfoNodeRemark(subId string, uniqueEmails []string, 
 			remark = "Traffic Depleted"
 		}
 		return infoNodeDepleted, remark
+	}
+
+	if len(uniqueEmails) > 0 && !traffic.Enable {
+		tmpl := s.subDisabledTemplate
+		if tmpl == "" {
+			tmpl = service.DefaultSubDisabledTemplate
+		}
+		remark := expandRemarkVars(tmpl, ctx)
+		if strings.TrimSpace(remark) == "" {
+			remark = "Subscription disabled"
+		}
+		return infoNodeDisabled, remark
 	}
 
 	if hasEntries {

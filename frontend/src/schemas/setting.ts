@@ -91,7 +91,6 @@ export const AllSettingFieldsSchema = z
     externalTrafficInformURI: z.string().optional(),
     externalTrafficInformInterval: z.number().int().min(5).max(3600).optional(),
     restartXrayOnClientDisable: z.boolean().optional(),
-    disableClientsOnLimit: z.boolean().optional(),
     restartXrayOnClientDepleted: z.boolean().optional(),
     nodeTrafficFetchTimeout: z.number().int().min(1).max(30).optional(),
     mcpEnable: z.boolean().optional(),

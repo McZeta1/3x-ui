@@ -2,7 +2,6 @@
 export const EXAMPLES: Record<string, unknown> = {
   "AllSetting": {
     "datepicker": "",
-    "disableClientsOnLimit": false,
     "discordAdminIds": "",
     "discordBotBackup": false,
     "discordBotEnable": false,
@@ -210,7 +209,6 @@ export const EXAMPLES: Record<string, unknown> = {
   },
   "AllSettingView": {
     "datepicker": "",
-    "disableClientsOnLimit": false,
     "discordAdminIds": "",
     "discordBotBackup": false,
     "discordBotEnable": false,

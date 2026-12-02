@@ -2041,9 +2041,7 @@
       "subHwidLimitTemplate": "Device limit template",
       "subHwidLimitTemplateDesc": "Remark used for the dummy config returned when the HWID device limit is reached. Supports {{LIMIT}} and {{REGISTERED}}.",
       "subDisabledTemplate": "Disabled subscription template",
-      "subDisabledTemplateDesc": "Remark used for the dummy config returned when the client subscription is disabled. Supports the same variables as the remark template.",
-      "disableClientsOnLimit": "Disable clients on expiry or traffic depletion",
-      "disableClientsOnLimitDesc": "When enabled, the panel removes expired or depleted clients from Xray and they stop connecting. When disabled, the client stays active in Xray; subscriptions still show the expired/depleted status template."
+      "subDisabledTemplateDesc": "Remark used for the dummy config returned when the client subscription is disabled. Supports the same variables as the remark template."
     },
     "xray": {
       "save": "Зберегти",
