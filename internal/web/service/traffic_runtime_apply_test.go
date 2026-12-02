@@ -1,6 +1,7 @@
 package service
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
@@ -9,8 +10,16 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 )
 
+func enableClientLimitEnforcementForTest(t *testing.T) {
+	t.Helper()
+	if err := (&SettingService{}).saveSetting("disableClientsOnLimit", "true"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestTrafficDisableImmediatelyUpdatesNodeRuntime(t *testing.T) {
 	setupConflictDB(t)
+	enableClientLimitEnforcementForTest(t)
 	nodeID, fake := setupNodeRuntime(t)
 	client := model.Client{Email: "spent-node", Enable: true}
 	ib := nodeInbound(t, nodeID, 46301, []model.Client{client})
@@ -30,6 +39,7 @@ func TestTrafficDisableImmediatelyUpdatesNodeRuntime(t *testing.T) {
 
 func TestTrafficDisableRefreshesLocalMTProtoSidecar(t *testing.T) {
 	setupConflictDB(t)
+	enableClientLimitEnforcementForTest(t)
 	mgr := runtime.NewManager(runtime.LocalDeps{APIPort: func() int { return 0 }})
 	fake := &fakeNodeRuntime{}
 	mgr.SetLocalRuntimeOverride(fake)
@@ -62,6 +72,7 @@ func TestTrafficDisableRefreshesLocalMTProtoSidecar(t *testing.T) {
 
 func TestDelDepletedClientsCleansRuntimeAfterCommit(t *testing.T) {
 	setupConflictDB(t)
+	enableClientLimitEnforcementForTest(t)
 	mgr := runtime.NewManager(runtime.LocalDeps{APIPort: func() int { return 0 }})
 	fake := &fakeNodeRuntime{}
 	mgr.SetLocalRuntimeOverride(fake)
@@ -92,5 +103,52 @@ func TestDelDepletedClientsCleansRuntimeAfterCommit(t *testing.T) {
 	}
 	if len(balancer.InboundIds) != 0 {
 		t.Fatalf("balancer members after the inbound went = %v, want none", balancer.InboundIds)
+	}
+}
+
+func TestTrafficDepletionKeepsClientWhenEnforcementDisabled(t *testing.T) {
+	setupConflictDB(t)
+	seedInboundConflict(t, "keep-spent", "", 46304, model.VLESS, `{"network":"tcp"}`,
+		`{"clients":[{"email":"keep-spent@test","enable":true}]}`)
+	ib := loadInboundByTag(t, "keep-spent")
+	clients, err := (&InboundService{}).GetClients(ib)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := (&ClientService{}).SyncInbound(nil, ib.Id, clients); err != nil {
+		t.Fatal(err)
+	}
+	seedClientTraffic(t, ib.Id, "keep-spent@test", true)
+	if err := database.GetDB().Model(&xray.ClientTraffic{}).Where("email = ?", "keep-spent@test").
+		Updates(map[string]any{"up": 100, "total": 100}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	if _, disabled, err := (&InboundService{}).AddTraffic(nil, nil); err != nil || disabled {
+		t.Fatalf("AddTraffic disabled=%v err=%v, want limits left unenforced", disabled, err)
+	}
+	var traffic xray.ClientTraffic
+	if err := database.GetDB().Where("email = ?", "keep-spent@test").First(&traffic).Error; err != nil {
+		t.Fatal(err)
+	}
+	if !traffic.Enable {
+		t.Fatal("traffic row was disabled while enforcement was off")
+	}
+	var record model.ClientRecord
+	if err := database.GetDB().Where("email = ?", "keep-spent@test").First(&record).Error; err != nil {
+		t.Fatal(err)
+	}
+	if !record.Enable {
+		t.Fatal("client record was disabled while enforcement was off")
+	}
+	ib = loadInboundByTag(t, "keep-spent")
+	var settings struct {
+		Clients []map[string]any `json:"clients"`
+	}
+	if err := json.Unmarshal([]byte(ib.Settings), &settings); err != nil {
+		t.Fatal(err)
+	}
+	if len(settings.Clients) != 1 || settings.Clients[0]["enable"] != true {
+		t.Fatalf("inbound client settings = %#v, want it left enabled", settings.Clients)
 	}
 }

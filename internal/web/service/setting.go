@@ -233,6 +233,7 @@ var defaultValueMap = map[string]string{
 	externalTrafficInformIntervalKey: "5",
 
 	"restartXrayOnClientDisable": "true",
+	"disableClientsOnLimit":      "false",
 
 	restartOnDepletedKey: "",
 	nodeFetchTimeoutKey:  "4",
@@ -1447,6 +1448,11 @@ func (s *SettingService) SetExternalTrafficInformURI(InformURI string) error {
 
 func (s *SettingService) GetRestartXrayOnClientDisable() (bool, error) {
 	return s.getBool("restartXrayOnClientDisable")
+}
+
+func (s *SettingService) GetDisableClientsOnLimit() bool {
+	value, err := s.getBool("disableClientsOnLimit")
+	return err == nil && value
 }
 
 func (s *SettingService) SetRestartXrayOnClientDisable(value bool) error {

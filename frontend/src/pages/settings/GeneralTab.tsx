@@ -404,6 +404,16 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
               </SettingListItem>
               <SettingListItem
                 paddings="small"
+                title={t('pages.settings.disableClientsOnLimit')}
+                description={t('pages.settings.disableClientsOnLimitDesc')}
+              >
+                <Switch
+                  checked={allSetting.disableClientsOnLimit}
+                  onChange={(v) => updateSetting({ disableClientsOnLimit: v })}
+                />
+              </SettingListItem>
+              <SettingListItem
+                paddings="small"
                 title={t('pages.settings.restartXrayOnClientDepleted')}
               >
                 <Switch

@@ -5,6 +5,9 @@ export const SCHEMAS: Record<string, unknown> = {
       "datepicker": {
         "type": "string"
       },
+      "disableClientsOnLimit": {
+        "type": "boolean"
+      },
       "discordAdminIds": {
         "type": "string"
       },
@@ -679,6 +682,7 @@ export const SCHEMAS: Record<string, unknown> = {
     },
     "required": [
       "datepicker",
+      "disableClientsOnLimit",
       "discordAdminIds",
       "discordBotBackup",
       "discordBotEnable",
@@ -889,6 +893,9 @@ export const SCHEMAS: Record<string, unknown> = {
     "properties": {
       "datepicker": {
         "type": "string"
+      },
+      "disableClientsOnLimit": {
+        "type": "boolean"
       },
       "discordAdminIds": {
         "type": "string"
@@ -1594,6 +1601,7 @@ export const SCHEMAS: Record<string, unknown> = {
     },
     "required": [
       "datepicker",
+      "disableClientsOnLimit",
       "discordAdminIds",
       "discordBotBackup",
       "discordBotEnable",

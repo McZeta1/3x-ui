@@ -64,6 +64,9 @@ func TestCommittedLocalDepletionReplacesOnlyTheRunningCore(t *testing.T) {
 func checkCommittedLocalDepletion(t *testing.T, restart bool) {
 	t.Helper()
 	setupConflictDB(t)
+	if err := (&SettingService{}).saveSetting("disableClientsOnLimit", "true"); err != nil {
+		t.Fatal(err)
+	}
 	setRestartOnClientDisable(t, !restart)
 	if err := (&SettingService{}).saveSetting(restartOnDepletedKey, fmt.Sprint(restart)); err != nil {
 		t.Fatal(err)

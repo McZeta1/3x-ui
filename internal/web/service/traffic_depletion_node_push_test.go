@@ -47,6 +47,7 @@ func seedDepletedNodeClient(t *testing.T, nodeID, port int) {
 // one with no deadline, so a hanging node froze traffic accounting and client edits.
 func TestTrafficDisableNodePushLeavesWriterFreeAndGivesUp(t *testing.T) {
 	setupConflictDB(t)
+	enableClientLimitEnforcementForTest(t)
 	StartTrafficWriter()
 	t.Cleanup(StopTrafficWriter)
 	nodeID, _ := setupNodeRuntime(t)
@@ -91,6 +92,7 @@ func TestTrafficDisableNodePushLeavesWriterFreeAndGivesUp(t *testing.T) {
 
 func TestTrafficDisableSkipsOfflineNodePushButMarksDirty(t *testing.T) {
 	setupConflictDB(t)
+	enableClientLimitEnforcementForTest(t)
 	nodeID, fake := setupNodeRuntime(t)
 	if err := database.GetDB().Model(&model.Node{}).Where("id = ?", nodeID).Update("status", "offline").Error; err != nil {
 		t.Fatalf("mark node offline: %v", err)
@@ -131,6 +133,7 @@ func (h *hangingRestartRuntime) RestartXray(ctx context.Context) error {
 // not hold the traffic poll that disabled its client.
 func TestTrafficDisableNodeRestartDoesNotBlockTrafficPoll(t *testing.T) {
 	setupConflictDB(t)
+	enableClientLimitEnforcementForTest(t)
 	setRestartOnClientDisable(t, false)
 	if err := (&SettingService{}).saveSetting("restartXrayOnClientDepleted", "true"); err != nil {
 		t.Fatal(err)

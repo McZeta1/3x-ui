@@ -31,6 +31,9 @@
           "datepicker": {
             "type": "string"
           },
+          "disableClientsOnLimit": {
+            "type": "boolean"
+          },
           "discordAdminIds": {
             "type": "string"
           },
@@ -705,6 +708,7 @@
         },
         "required": [
           "datepicker",
+          "disableClientsOnLimit",
           "discordAdminIds",
           "discordBotBackup",
           "discordBotEnable",
@@ -915,6 +919,9 @@
         "properties": {
           "datepicker": {
             "type": "string"
+          },
+          "disableClientsOnLimit": {
+            "type": "boolean"
           },
           "discordAdminIds": {
             "type": "string"
@@ -1620,6 +1627,7 @@
         },
         "required": [
           "datepicker",
+          "disableClientsOnLimit",
           "discordAdminIds",
           "discordBotBackup",
           "discordBotEnable",
