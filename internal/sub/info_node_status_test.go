@@ -102,12 +102,15 @@ func TestInfoNodeTemplatesReplaceAllHappConfigs(t *testing.T) {
 			tc.setup(t, subID)
 			gin.SetMode(gin.TestMode)
 			router := gin.New()
-			controller := NewSUBController(router.Group("/"), WithSUBJsonEnabled(true))
+			controller := NewSUBController(router.Group("/"), WithSUBJsonEnabled(true), WithSUBTitle("Status subscription"))
 			t.Cleanup(controller.Close)
 			for _, path := range []string{"/sub/" + subID, "/happ-json/" + subID} {
 				rec := requestHappJsonWithUA(t, router, path, "Happ/4.0")
 				if rec.Code != http.StatusOK {
 					t.Fatalf("%s status = %d, want 200; body=%s", path, rec.Code, rec.Body.String())
+				}
+				if got := rec.Header().Get("Profile-Title"); got != "base64:U3RhdHVzIHN1YnNjcmlwdGlvbg==" {
+					t.Fatalf("%s Profile-Title = %q, want the subscription title", path, got)
 				}
 				var profiles []map[string]any
 				if err := json.Unmarshal(rec.Body.Bytes(), &profiles); err != nil {

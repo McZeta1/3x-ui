@@ -72,8 +72,12 @@ func (a *SUBController) serveUnifiedHapp(c *gin.Context, subID, host string) boo
 func (a *SUBController) serveHappStatusJSON(c *gin.Context, subID, host string, traffic xray.ClientTraffic, remark string) {
 	body := string(a.subJsonService.genStatusNodeConfig(statusNode{remark: remark}))
 	body = "[" + body + "]"
-	c.Header("Subscription-Userinfo", a.subService.ForRequest(host).subscriptionUserinfo(traffic))
-	c.Header("Profile-Update-Interval", a.updateInterval)
+	scheme, requestHost, hostWithPort, _ := a.subService.ResolveRequest(c)
+	subReq := a.subService.ForRequest(requestHost)
+	metadata := a.metadataForSubRequest(func() *SubService { return subReq }, subID, builtinProfileURL(c, scheme, hostWithPort))
+	a.ApplyCommonHeaders(c, subReq.subscriptionUserinfo(traffic), a.updateInterval,
+		metadata.Title, metadata.SupportURL, metadata.ProfileURL, metadata.Announce,
+		a.subEnableRouting, a.subRoutingRules, a.subHideSettings)
 	c.Header("Content-Type", "application/json; charset=utf-8")
 	c.Header("Cache-Control", "no-store")
 	c.Header("Content-Disposition", `attachment; filename="happ-subscription.json"`)
