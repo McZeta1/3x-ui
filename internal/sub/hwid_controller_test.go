@@ -55,7 +55,8 @@ func TestSubscriptionHwidReplacementRemovesRealNodes(t *testing.T) {
 	for _, tc := range []struct {
 		path, userAgent, format string
 	}{
-		{"/sub/", "Happ/4.0", "links"},
+		{"/sub/", "Happ/4.0", "json-array"},
+		{"/sub/", "v2rayNG/1.0", "links"},
 		{"/json/", "Happ/4.0", "json"},
 		{"/json/", "", "json"},
 		{"/clash/", "", "clash"},
@@ -81,7 +82,7 @@ func TestSubscriptionHwidReplacementRemovesRealNodes(t *testing.T) {
 					t.Fatal(err)
 				}
 				body = string(link)
-				if !strings.HasPrefix(body, "socks://192.0.2.1:1#") {
+				if !strings.HasPrefix(body, "vless://00000000-0000-4000-8000-000000000000@192.0.2.1:1?") {
 					t.Fatalf("replacement link = %s", body)
 				}
 			case "json", "json-array":
@@ -200,7 +201,7 @@ func TestSubscriptionHwidReplacementForMissingHwidAndAutoJSON(t *testing.T) {
 		if rec.Code != http.StatusOK || rec.Header().Get("X-Hwid-Active") != "true" || rec.Header().Get("X-Hwid-Not-Supported") != "" {
 			t.Fatalf("%s missing HWID = %d %v", path, rec.Code, rec.Header())
 		}
-		if path == "/sub/" && !strings.HasPrefix(rec.Body.String(), "socks://192.0.2.1:1#") {
+		if path == "/sub/" && !strings.HasPrefix(rec.Body.String(), "vless://00000000-0000-4000-8000-000000000000@192.0.2.1:1?") {
 			t.Fatalf("unencrypted replacement = %s", rec.Body)
 		}
 		if path == "/json/" && !strings.HasPrefix(rec.Body.String(), "[") {

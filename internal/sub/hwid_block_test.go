@@ -69,7 +69,7 @@ func TestSubscriptionBannedHwidReplacementNamesTheBan(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := requestSub(t, router, http.MethodGet, "/sub/"+subID, "banned-device", "")
-	if want := "socks://192.0.2.1:1#Device%20blocked\n"; r.Code != http.StatusOK || r.Body.String() != want {
+	if want := "vless://00000000-0000-4000-8000-000000000000@192.0.2.1:1?encryption=none&security=none&type=tcp#Device%20blocked\n"; r.Code != http.StatusOK || r.Body.String() != want {
 		t.Fatalf("banned replacement = %d %q, want 200 %q", r.Code, r.Body.String(), want)
 	}
 }

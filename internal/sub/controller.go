@@ -531,6 +531,10 @@ func (a *SUBController) subs(c *gin.Context) {
 	} else if shouldAutoServeJson(a.jsonAutoDetect, a.jsonEnabled, false, userAgent, a.jsonUserAgent) {
 		format = hwidJSONArray
 	}
+	// A raw 404 leaves old nodes cached; Happ can import a JSON replacement.
+	if IsHappClient(userAgent) {
+		format = hwidJSONArray
+	}
 	if !a.enforceHwid(c, format) {
 		return
 	}

@@ -58,7 +58,7 @@ func (a *SUBController) writeHwidRejection(c *gin.Context, result service.HwidGa
 		}
 		body = string(yaml)
 	default:
-		body = node.link() + "\n"
+		body = node.rejectionLink() + "\n"
 		if a.subEncrypt {
 			body = base64.StdEncoding.EncodeToString([]byte(body))
 		}
