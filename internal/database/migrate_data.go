@@ -65,6 +65,7 @@ func migrationModels() []any {
 		&model.ClientWhitelistProfile{},
 		&model.SubBalancer{},
 		&model.TuicTrafficReceipt{},
+		&model.XrayTrafficReceipt{},
 		&model.ClientTrafficWindow{},
 		&model.ClientChangeLog{},
 	}
