@@ -34,7 +34,7 @@ func (a *SUBController) serveUnifiedHapp(c *gin.Context, subID, host string) boo
 	}
 	profiles := happProfilesFromLinks(links)
 	for _, profile := range whitelist {
-		profiles = append(profiles, sanitizeHappWhitelist(profile))
+		profiles = append(profiles, a.applyClientRouting(c, sanitizeHappWhitelist(profile)))
 	}
 	if len(profiles) == 0 {
 		return false

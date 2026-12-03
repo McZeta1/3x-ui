@@ -1005,7 +1005,7 @@ func (a *SUBController) happJson(c *gin.Context) {
 		profiles[i] = sanitizeHappWhitelist(profile)
 	}
 	for _, profile := range whitelist {
-		profiles = append(profiles, sanitizeHappWhitelist(profile))
+		profiles = append(profiles, a.applyClientRouting(c, sanitizeHappWhitelist(profile)))
 	}
 	if len(profiles) == 0 {
 		c.Status(http.StatusNotFound)
