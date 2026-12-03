@@ -3,7 +3,14 @@ package sub
 import (
 	"encoding/base64"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"testing"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/mhsanaei/3x-ui/v3/internal/database"
+	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 )
 
 func TestDecodeClientRoutingHappAndIncy(t *testing.T) {
@@ -69,5 +76,52 @@ func TestApplyClientRoutingPrependsRulesAndKeepsBalancers(t *testing.T) {
 	dnsHosts := got["dns"].(map[string]any)["hosts"].(map[string]any)
 	if dnsHosts["example.test"] != "192.0.2.10" {
 		t.Fatalf("dns hosts = %v", dnsHosts)
+	}
+}
+
+func TestUnifiedHappKeepsRoutingHeaderWithWhitelist(t *testing.T) {
+	_, subID := seedHappJsonController(t)
+	var source model.HappProfileSubscription
+	if err := database.GetDB().Where("enabled = ?", true).First(&source).Error; err != nil {
+		t.Fatal(err)
+	}
+	entity := &model.HappWhitelistProfile{
+		SourceId: source.Id, ProfileId: "routing-wl", Remark: "Routing whitelist",
+		RawJSON: `{"remarks":"Routing whitelist","outbounds":[{"tag":"proxy","protocol":"freedom","settings":{}}],"routing":{"rules":[]}}`, Enabled: true,
+	}
+	if err := database.GetDB().Create(entity).Error; err != nil {
+		t.Fatal(err)
+	}
+	var client model.ClientRecord
+	if err := database.GetDB().Where("sub_id = ?", subID).First(&client).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := database.GetDB().Create(&model.ClientWhitelistProfile{ClientId: client.Id, WhitelistProfileId: entity.Id}).Error; err != nil {
+		t.Fatal(err)
+	}
+	routing := map[string]any{
+		"Name": "test", "RouteOrder": "block-proxy-direct",
+		"DirectSites": []string{"geosite:whitelist"}, "BlockSites": []string{"geosite:category-ads"},
+	}
+	payload, _ := json.Marshal(routing)
+	deeplink := "happ://routing/onadd/" + base64.StdEncoding.EncodeToString(payload)
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	controller := NewSUBController(router.Group("/"),
+		WithSUBJsonEnabled(true),
+		WithSUBEnableRouting(true),
+		WithSUBRoutingRules(deeplink),
+	)
+	t.Cleanup(controller.Close)
+	req := httptest.NewRequest(http.MethodGet, "/sub/"+subID, nil)
+	req.Host = "panel.example.com"
+	req.Header.Set("User-Agent", "Happ/4.0")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body=%s", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("Routing"); got != deeplink {
+		t.Fatalf("Routing = %q, want %q", got, deeplink)
 	}
 }

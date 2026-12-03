@@ -55,12 +55,6 @@ func (a *SUBController) serveUnifiedHapp(c *gin.Context, subID, host string) boo
 			c.Header("Routing-Enable", "true")
 		}
 	}
-	// Whitelist documents carry their own routing; a panel-wide header would
-	// override the provider's balancers and rules.
-	if len(whitelist) > 0 {
-		c.Writer.Header().Del("Routing")
-		c.Writer.Header().Del("Routing-Enable")
-	}
 	c.Header("Content-Type", "application/json; charset=utf-8")
 	c.Header("Cache-Control", "no-store")
 	c.Header("Content-Disposition", `attachment; filename="happ-subscription.json"`)
