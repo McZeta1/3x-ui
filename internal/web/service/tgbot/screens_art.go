@@ -132,6 +132,12 @@ func artFileID(kind string) (string, bool) {
 		return id, true
 	}
 	id, ok := screenArtIDs[kind]
+	if ok && id != "" {
+		return id, true
+	}
+	// New screen kinds share the bot's one avatar; fall back to the main id
+	// rather than a black tile until the next probe refreshes the map.
+	id, ok = screenArtIDs["main"]
 	return id, ok && id != ""
 }
 
@@ -208,4 +214,5 @@ func resetScreenArt() {
 var screenKinds = []string{
 	"main", "status", "inbounds", "clients", "client", "links", "qr",
 	"wizard", "reports", "backup", "onlines", "deplete", "commands", "broadcast", "guide",
+	"overview", "subscription", "devices",
 }

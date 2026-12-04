@@ -2837,7 +2837,9 @@
       "deviceLastSeen": "Last seen: {{ .Time }}",
       "deviceDeleteConfirm": "Delete this device?\n\n<b>{{ .Device }}</b>",
       "deviceDeleted": "Device removed.",
-      "deviceBlocked": "blocked"
+      "deviceBlocked": "blocked",
+      "trafficTotal": "📊 Traffic: ↑↓{{ .Used }} / {{ .Total }}\r\n",
+      "devicesCount": "📱 Devices used: {{ .Used }} of {{ .Total }}\r\n"
     },
     "buttons": {
       "closeKeyboard": "❌ Закрити клавіатуру",
@@ -2952,7 +2954,10 @@
       "deplete": "Running out",
       "commands": "Commands",
       "broadcast": "Broadcast",
-      "guide": "Інструкція"
+      "guide": "Інструкція",
+      "overview": "General information",
+      "subscription": "Subscription",
+      "devices": "My devices"
     },
     "inline": {
       "noneTitle": "Nothing found",

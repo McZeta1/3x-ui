@@ -2750,7 +2750,7 @@
       "serverMemory": "📋 RAM: {{ .Current }}/{{ .Total }}\r\n",
       "tcpCount": "🔹 TCP: {{ .Count }}\r\n",
       "udpCount": "🔸 UDP: {{ .Count }}\r\n",
-      "traffic": "🚦 Трафик: {{ .Total }} (↑{{ .Upload }},↓{{ .Download }})\r\n",
+      "traffic": "📊 Трафик: ↑↓{{ .Used }}\r\n",
       "xrayStatus": "ℹ️ Статус: {{ .State }}\r\n",
       "username": "👤 Имя пользователя: {{ .Username }}\r\n",
       "reason": "❗️ Причина: {{ .Reason }}\r\n",
@@ -2837,7 +2837,9 @@
       "deviceLastSeen": "Последний раз в сети: {{ .Time }}",
       "deviceDeleteConfirm": "Удалить это устройство?\n\n<b>{{ .Device }}</b>",
       "deviceDeleted": "Устройство удалено.",
-      "deviceBlocked": "заблокировано"
+      "deviceBlocked": "заблокировано",
+      "trafficTotal": "📊 Трафик: ↑↓{{ .Used }} / {{ .Total }}\r\n",
+      "devicesCount": "📱 Занято устройств: {{ .Used }} из {{ .Total }}\r\n"
     },
     "buttons": {
       "closeKeyboard": "❌ Закрыть клавиатуру",
@@ -2952,7 +2954,10 @@
       "deplete": "Running out",
       "commands": "Commands",
       "broadcast": "Broadcast",
-      "guide": "Инструкция"
+      "guide": "Инструкция",
+      "overview": "Общая информация",
+      "subscription": "Подписка",
+      "devices": "Мои устройства"
     },
     "inline": {
       "noneTitle": "Nothing found",

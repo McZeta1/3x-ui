@@ -16,6 +16,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 
+	"github.com/google/uuid"
 	"github.com/mymmrac/telego"
 	tu "github.com/mymmrac/telego/telegoutil"
 )
@@ -130,6 +131,23 @@ func (t *Tgbot) SubmitAddClient(draft *clientDraft) (bool, error) {
 	})
 }
 
+func validSubscriptionBase(raw, subID string) bool {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return false
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme == "" || u.Hostname() == "" {
+		return false
+	}
+	return !looksLikeUUID(u.Hostname()) && !strings.EqualFold(u.Hostname(), subID)
+}
+
+func looksLikeUUID(value string) bool {
+	_, err := uuid.Parse(strings.TrimSpace(value))
+	return err == nil
+}
+
 // buildSubscriptionURLs builds the HTML sub page URL and JSON subscription URL for a client email
 func (t *Tgbot) buildSubscriptionURLs(email string) (string, string, error) {
 	// Resolve subId from client email
@@ -156,12 +174,15 @@ func (t *Tgbot) buildSubscriptionURLs(email string) (string, string, error) {
 		scheme = "https"
 	}
 
-	// Fallbacks
-	if subDomain == "" {
-		// try panel domain, otherwise OS hostname
-		if d, err := t.settingService.GetWebDomain(); err == nil && d != "" {
+	// A UUID in the host means a malformed subURI/subDomain, never a real
+	// panel address; prefer the panel's webDomain in that case.
+	if !validSubscriptionBase(subURI, client.SubID) {
+		subURI = ""
+	}
+	if subDomain == "" || looksLikeUUID(subDomain) || strings.EqualFold(subDomain, client.SubID) {
+		if d, err := t.settingService.GetWebDomain(); err == nil && d != "" && !looksLikeUUID(d) && !strings.EqualFold(d, client.SubID) {
 			subDomain = d
-		} else if hostname != "" {
+		} else if hostname != "" && !looksLikeUUID(hostname) && !strings.EqualFold(hostname, client.SubID) {
 			subDomain = hostname
 		} else {
 			subDomain = "localhost"

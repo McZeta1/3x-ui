@@ -3,6 +3,7 @@ package tgbot
 import (
 	"context"
 	"errors"
+	"html"
 	"strings"
 	"sync"
 	"time"
@@ -137,6 +138,16 @@ func (t *Tgbot) newScreen(kind, body string, rows ...[]telego.InlineKeyboardButt
 		pages = []string{""}
 	}
 	return &screen{kind: kind, header: header, body: body, pages: pages, rows: rows, pageMax: len(pages)}
+}
+
+// setScreenTitle replaces the automatic "Panel › …" breadcrumb with a plain
+// localized title; page capacity is recomputed for the new header.
+func (t *Tgbot) setScreenTitle(sc *screen, title string) {
+	if sc == nil || strings.TrimSpace(title) == "" {
+		return
+	}
+	sc.header = "<b>" + html.EscapeString(title) + "</b>\r\n"
+	sc.pages = pageMessage(sc.body, botCaptionLimit-len(sc.header))
 }
 
 // renderScreen edits the current menu unless a command requests a new message.

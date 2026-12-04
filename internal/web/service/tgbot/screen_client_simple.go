@@ -29,11 +29,14 @@ func (t *Tgbot) screenClientSummary(chatID int64, email string, root bool, deliv
 		tu.InlineKeyboardRow(t.btn("tgbot.buttons.myDevices", t.encodeQuery("client_devices "+email))),
 	}
 	if root {
-		t.renderScreen(chatID, t.rootScreen("main", body, rows...), delivery...)
+		sc := t.rootScreen("overview", body, rows...)
+		t.setScreenTitle(sc, t.I18nBot("tgbot.screens.overview"))
+		t.renderScreen(chatID, sc, delivery...)
 		return
 	}
-	rows = append(rows, t.backRow())
-	t.renderScreen(chatID, t.newScreen("client", body, rows...))
+	sc := t.newScreen("overview", body, append(rows, t.backRow())...)
+	t.setScreenTitle(sc, t.I18nBot("tgbot.screens.overview"))
+	t.renderScreen(chatID, sc)
 }
 
 func (t *Tgbot) clientSubscriptionSummary(traffic *xray.ClientTraffic) string {
@@ -45,23 +48,23 @@ func (t *Tgbot) clientSubscriptionSummary(traffic *xray.ClientTraffic) string {
 	if traffic.LastOnline > 0 {
 		lastOnline = time.UnixMilli(traffic.LastOnline).Format("2006-01-02 15:04:05")
 	}
-	expiry := t.I18nBot("tgbot.unlimited")
-	if traffic.ExpiryTime < 0 {
-		expiry = fmt.Sprintf("%d %s", traffic.ExpiryTime/-86400000, t.I18nBot("tgbot.days"))
-	} else if traffic.ExpiryTime > 0 {
-		expiry = time.UnixMilli(traffic.ExpiryTime).Format("2006-01-02 15:04:05")
-	}
-	total := t.I18nBot("tgbot.unlimited")
-	if traffic.Total > 0 {
-		total = common.FormatTraffic(traffic.Total)
-	}
 	var body strings.Builder
-	body.WriteString(t.clientScreenBody(traffic.Email, ""))
 	body.WriteString(t.I18nBot("tgbot.messages.active", "Enable=="+active))
 	body.WriteString(t.I18nBot("tgbot.messages.lastOnline", "Time=="+lastOnline))
-	body.WriteString(t.I18nBot("tgbot.messages.expire", "Time=="+expiry))
-	body.WriteString(t.I18nBot("tgbot.messages.total",
-		"UpDown=="+common.FormatTraffic(traffic.Up+traffic.Down), "Total=="+total))
+	if traffic.ExpiryTime < 0 {
+		body.WriteString(t.I18nBot("tgbot.messages.expire",
+			"Time=="+fmt.Sprintf("%d %s", traffic.ExpiryTime/-86400000, t.I18nBot("tgbot.days"))))
+	} else if traffic.ExpiryTime > 0 {
+		body.WriteString(t.I18nBot("tgbot.messages.expire",
+			"Time=="+time.UnixMilli(traffic.ExpiryTime).Format("2006-01-02 15:04:05")))
+	}
+	used := common.FormatTraffic(traffic.Up + traffic.Down)
+	if traffic.Total > 0 {
+		body.WriteString(t.I18nBot("tgbot.messages.trafficTotal",
+			"Used=="+used, "Total=="+common.FormatTraffic(traffic.Total)))
+	} else {
+		body.WriteString(t.I18nBot("tgbot.messages.traffic", "Used=="+used))
+	}
 	return body.String()
 }
 
@@ -72,17 +75,17 @@ func (t *Tgbot) screenClientSubscription(chatID int64, email string) {
 		t.sendNotice(chatID, t.I18nBot("tgbot.answers.errorOperation"))
 		return
 	}
-	body := t.clientScreenBody(email, "")
-	body += t.I18nBot("tgbot.messages.subURL", "URL=="+subURL)
+	body := t.I18nBot("tgbot.messages.subURL", "URL=="+subURL)
 	code := subscriptionQRCode{content: subURL, kind: "sub"}
-	screen := t.newScreen("subscription", body+t.qrCodeLegend([]subscriptionQRCode{code}), t.backRow())
-	screen.qrPicture = qrSheetPicture([]subscriptionQRCode{code})
-	screen.qrSource = subURL
-	if screen.qrPicture == nil {
+	sc := t.newScreen("subscription", body, t.backRow())
+	t.setScreenTitle(sc, t.I18nBot("tgbot.screens.subscription"))
+	sc.qrPicture = qrSheetPicture([]subscriptionQRCode{code})
+	sc.qrSource = subURL
+	if sc.qrPicture == nil {
 		t.sendNotice(chatID, t.I18nBot("tgbot.answers.errorOperation"))
 		return
 	}
-	t.renderScreen(chatID, screen)
+	t.renderScreen(chatID, sc)
 }
 
 // screenClientDevices lists only devices belonging to this client's subscription.
@@ -92,31 +95,54 @@ func (t *Tgbot) screenClientDevices(chatID int64, email string) {
 		t.sendNotice(chatID, t.I18nBot("tgbot.answers.errorOperation"))
 		return
 	}
-	body := t.clientScreenBody(email, t.I18nBot("tgbot.buttons.myDevices"))
+	used, total := clientDeviceCount(t, email, devices)
+	body := t.I18nBot("tgbot.messages.devicesCount",
+		"Used=="+strconv.Itoa(used), "Total=="+total)
 	if len(devices) == 0 {
 		body += t.I18nBot("tgbot.messages.devicesEmpty") + "\n"
 	}
 	var rows [][]telego.InlineKeyboardButton
 	for _, device := range devices {
 		label := clientDeviceLabel(device)
-		body += "• " + html.EscapeString(label)
+		body += "\n" + deviceIcon(device) + " <b>" + html.EscapeString(label) + "</b>\n"
 		if device.Blocked {
-			body += " (" + t.I18nBot("tgbot.messages.deviceBlocked") + ")"
+			body += "  " + t.I18nBot("tgbot.messages.deviceBlocked") + "\n"
 		}
 		if device.LastSeen > 0 {
-			body += "\n  " + t.I18nBot("tgbot.messages.deviceLastSeen",
-				"Time=="+time.UnixMilli(device.LastSeen).Format("2006-01-02 15:04:05"))
+			body += "  " + t.I18nBot("tgbot.messages.deviceLastSeen",
+				"Time=="+time.UnixMilli(device.LastSeen).Format("2006-01-02 15:04:05")) + "\n"
 		}
-		body += "\n"
 		if !device.Blocked {
 			rows = append(rows, tu.InlineKeyboardRow(t.btn2(
-				t.I18nBot("tgbot.buttons.deleteDevice")+" "+truncateText(label, 24),
+				t.I18nBot("tgbot.buttons.deleteDevice")+"  "+truncateText(label, 24),
 				t.encodeQuery("client_device_del "+email+" "+strconv.Itoa(device.Id)),
 			)))
 		}
 	}
 	rows = append(rows, t.backRow())
-	t.renderScreen(chatID, t.newScreen("devices", body, rows...))
+	sc := t.newScreen("devices", body, rows...)
+	t.setScreenTitle(sc, t.I18nBot("tgbot.screens.devices"))
+	t.renderScreen(chatID, sc)
+}
+
+func clientDeviceCount(t *Tgbot, email string, devices []service.ClientHwidInfo) (int, string) {
+	used := 0
+	for _, device := range devices {
+		if !device.Blocked {
+			used++
+		}
+	}
+	total := "∞"
+	record, err := t.clientService.GetRecordByEmail(nil, email)
+	if err == nil && record != nil {
+		if status, found, statusErr := t.clientService.HwidSlotStatusForSubID(record.SubID); statusErr == nil && found && status.Active {
+			if status.Registered > used {
+				used = status.Registered
+			}
+			total = strconv.Itoa(status.Limit)
+		}
+	}
+	return used, total
 }
 
 func (t *Tgbot) screenClientDeviceDelete(chatID int64, email string, id int) {
@@ -136,7 +162,7 @@ func (t *Tgbot) screenClientDeviceDelete(chatID int64, email string, id int) {
 		t.sendNotice(chatID, t.I18nBot("tgbot.noResult"))
 		return
 	}
-	body := t.clientScreenBody(email, t.I18nBot("tgbot.messages.deviceDeleteConfirm", "Device=="+label))
+	body := t.I18nBot("tgbot.messages.deviceDeleteConfirm", "Device=="+label)
 	rows := [][]telego.InlineKeyboardButton{
 		tu.InlineKeyboardRow(
 			t.btn2(t.I18nBot("tgbot.buttons.cancel"), t.encodeQuery("client_devices "+email)),
@@ -144,7 +170,9 @@ func (t *Tgbot) screenClientDeviceDelete(chatID int64, email string, id int) {
 				t.encodeQuery("client_device_del_c "+email+" "+strconv.Itoa(id))),
 		),
 	}
-	t.renderScreen(chatID, t.newScreen("devices", body, rows...))
+	sc := t.newScreen("devices", body, rows...)
+	t.setScreenTitle(sc, t.I18nBot("tgbot.screens.devices"))
+	t.renderScreen(chatID, sc)
 }
 
 func (t *Tgbot) deleteClientDevice(chatID int64, email string, id int) {
@@ -175,6 +203,24 @@ func clientDeviceLabel(device service.ClientHwidInfo) string {
 		return "device " + device.Fingerprint
 	}
 	return strings.Join(parts, " · ")
+}
+
+func deviceIcon(device service.ClientHwidInfo) string {
+	text := strings.ToLower(device.DeviceOS + " " + device.UserAgent)
+	switch {
+	case strings.Contains(text, "android"):
+		return "🤖"
+	case strings.Contains(text, "ios"), strings.Contains(text, "iphone"), strings.Contains(text, "ipad"):
+		return "📱"
+	case strings.Contains(text, "windows"):
+		return "🖥️"
+	case strings.Contains(text, "mac"), strings.Contains(text, "darwin"):
+		return "💻"
+	case strings.Contains(text, "linux"):
+		return "🐧"
+	default:
+		return "📱"
+	}
 }
 
 func truncateText(value string, limit int) string {

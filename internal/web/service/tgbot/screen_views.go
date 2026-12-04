@@ -46,14 +46,17 @@ func (t *Tgbot) screenClientHome(chatID, userID int64, delivery ...screenDeliver
 	// Several subscriptions: show the compact cards and let the user pick one.
 	var body strings.Builder
 	var rows [][]telego.InlineKeyboardButton
-	for _, traffic := range traffics {
+	for i, traffic := range traffics {
 		body.WriteString(t.clientSubscriptionSummary(traffic))
 		body.WriteString("\r\n")
 		rows = append(rows, tu.InlineKeyboardRow(
-			t.btn2(traffic.Email, t.encodeQuery("client_summary "+traffic.Email)),
+			t.btn2(t.I18nBot("tgbot.buttons.subscription")+" "+strconv.Itoa(i+1),
+				t.encodeQuery("client_summary "+traffic.Email)),
 		))
 	}
-	t.renderScreen(chatID, t.rootScreen("main", body.String(), rows...), delivery...)
+	sc := t.rootScreen("main", body.String(), rows...)
+	t.setScreenTitle(sc, t.I18nBot("tgbot.screens.overview"))
+	t.renderScreen(chatID, sc, delivery...)
 }
 
 // homeSummary is the panel overview line used by the menu and the report, so
