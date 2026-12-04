@@ -162,6 +162,19 @@ export default function TelegramTab({ allSetting, updateSetting }: TelegramTabPr
                 />
               </SettingListItem>
 
+              <SettingListItem
+                paddings="small"
+                title={t('pages.settings.telegramProxy')}
+                description={t('pages.settings.telegramProxyDesc')}
+              >
+                <Input
+                  value={allSetting.tgBotProxy}
+                  placeholder="socks5://127.0.0.1:1080"
+                  autoComplete="off"
+                  onChange={(e) => updateSetting({ tgBotProxy: e.target.value })}
+                />
+              </SettingListItem>
+
               {inlineWarning !== null && (
                 <Alert
                   type="warning"

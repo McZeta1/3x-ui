@@ -43,6 +43,7 @@ export class AllSetting {
   tgBotEnable = false;
   tgBotToken = '';
   tgBotAPIServer = '';
+  tgBotProxy = '';
   tgBotChatId = '';
   tgRunTime = '@daily';
   tgBotBackup = false;
