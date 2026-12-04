@@ -13,9 +13,6 @@ var (
 	webServer WebServer
 	subServer SubServer
 
-	botUsernameMu sync.RWMutex
-	botUsername   string
-
 	restartHookMu sync.RWMutex
 	restartHook   func()
 )
@@ -50,20 +47,6 @@ func SetSubServer(s SubServer) {
 // GetSubServer returns the global subscription server instance.
 func GetSubServer() SubServer {
 	return subServer
-}
-
-// SetBotUsername publishes the live bot's @username for subscription headers.
-func SetBotUsername(name string) {
-	botUsernameMu.Lock()
-	botUsername = name
-	botUsernameMu.Unlock()
-}
-
-// GetBotUsername returns the live bot username, or "" when the bot is stopped.
-func GetBotUsername() string {
-	botUsernameMu.RLock()
-	defer botUsernameMu.RUnlock()
-	return botUsername
 }
 
 // SetRestartHook registers a callback that triggers an in-process panel

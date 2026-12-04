@@ -1020,7 +1020,6 @@ func (a *SUBController) happJson(c *gin.Context) {
 	// Do not apply the panel-wide Routing header here: every document already
 	// contains its own DNS, routing rules and balancers. An additional global
 	// Happ routing header could override the provider's per-profile behaviour.
-	applyTelegramSupportHeader(c, subID)
 	c.Header("Subscription-Userinfo", a.subService.ForRequest(host).subscriptionUserinfo(traffic))
 	c.Header("Profile-Update-Interval", a.updateInterval)
 	c.Header("Content-Type", "application/json; charset=utf-8")

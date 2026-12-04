@@ -55,7 +55,6 @@ func (a *SUBController) serveUnifiedHapp(c *gin.Context, subID, host string) boo
 			c.Header("Routing-Enable", "true")
 		}
 	}
-	applyTelegramSupportHeader(c, subID)
 	c.Header("Content-Type", "application/json; charset=utf-8")
 	c.Header("Cache-Control", "no-store")
 	c.Header("Content-Disposition", `attachment; filename="happ-subscription.json"`)
@@ -73,7 +72,6 @@ func (a *SUBController) serveHappStatusJSON(c *gin.Context, subID, host string, 
 	a.ApplyCommonHeaders(c, subReq.subscriptionUserinfo(traffic), a.updateInterval,
 		metadata.Title, metadata.SupportURL, metadata.ProfileURL, metadata.Announce,
 		a.subEnableRouting, a.subRoutingRules, a.subHideSettings)
-	applyTelegramSupportHeader(c, subID)
 	c.Header("Content-Type", "application/json; charset=utf-8")
 	c.Header("Cache-Control", "no-store")
 	c.Header("Content-Disposition", `attachment; filename="happ-subscription.json"`)

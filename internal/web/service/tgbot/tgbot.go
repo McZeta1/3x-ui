@@ -381,9 +381,6 @@ func (t *Tgbot) Start(i18nFS embed.FS) error {
 		logger.Error("Failed to initialize Telegram bot API:", err)
 		return err
 	}
-	if current := liveBot(); current != nil {
-		global.SetBotUsername(current.Username())
-	}
 
 	// Off the start path: with Telegram unreachable these block for a minute,
 	// holding the panel's signal loop and the sub server behind them.
@@ -626,7 +623,6 @@ func StopBot() {
 		botStop = nil
 	}
 	botMu.Unlock()
-	global.SetBotUsername("")
 
 	userStateMgr.reset()
 	addClientDrafts.resetAll()
