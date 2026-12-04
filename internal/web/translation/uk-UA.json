@@ -2832,7 +2832,12 @@
       "guideAndroid": "🤖 <b>Android</b>\n1. Встановіть <b>v2rayNG</b> або <b>Hiddify</b> з Google Play.\n2. Відкрийте сторінку посилань підписки в цьому боті та скопіюйте своє посилання.\n3. У застосунку натисніть <b>+</b> → <b>Import from clipboard</b>.\n4. Оновіть підписку, оберіть сервер і підключіться.",
       "guideWindows": "🪟 <b>Windows</b>\n1. Встановіть <b>Hiddify</b> або <b>v2rayN</b>.\n2. Відкрийте сторінку посилань підписки в цьому боті та скопіюйте своє посилання.\n3. У застосунку додайте підписку та вставте посилання.\n4. Оновіть підписку, оберіть сервер і підключіться.",
       "guideMacos": "💻 <b>macOS</b>\n1. Встановіть <b>Hiddify</b> або <b>V2Box</b>.\n2. Відкрийте сторінку посилань підписки в цьому боті та скопіюйте своє посилання.\n3. У застосунку додайте підписку та вставте посилання.\n4. Оновіть підписку, оберіть сервер і підключіться.",
-      "guideLinux": "🐧 <b>Linux</b>\n1. Встановіть <b>Hiddify</b> (AppImage) або <b>Nekoray</b>.\n2. Відкрийте сторінку посилань підписки в цьому боті та скопіюйте своє посилання.\n3. У застосунку додайте підписку та вставте посилання.\n4. Оновіть підписку, оберіть сервер і підключіться."
+      "guideLinux": "🐧 <b>Linux</b>\n1. Встановіть <b>Hiddify</b> (AppImage) або <b>Nekoray</b>.\n2. Відкрийте сторінку посилань підписки в цьому боті та скопіюйте своє посилання.\n3. У застосунку додайте підписку та вставте посилання.\n4. Оновіть підписку, оберіть сервер і підключіться.",
+      "devicesEmpty": "No registered devices.",
+      "deviceLastSeen": "Last seen: {{ .Time }}",
+      "deviceDeleteConfirm": "Delete this device?\n\n<b>{{ .Device }}</b>",
+      "deviceDeleted": "Device removed.",
+      "deviceBlocked": "blocked"
     },
     "buttons": {
       "closeKeyboard": "❌ Закрити клавіатуру",
@@ -2894,12 +2899,15 @@
       "attachInbound": "Прив’язати інбаунд ({{ .Count }})",
       "attachDone": "✅ Готово",
       "getOneConfig": "🎯 Отримати один",
-      "setupGuide": "📖 Інструкція",
       "guideIos": "🍎 iPhone / iPad",
       "guideAndroid": "🤖 Android",
       "guideWindows": "🪟 Windows",
       "guideMacos": "💻 macOS",
-      "guideLinux": "🐧 Linux"
+      "guideLinux": "🐧 Linux",
+      "subscription": "📡 Subscription",
+      "myDevices": "📱 My devices",
+      "deleteDevice": "🗑 Delete",
+      "confirmDeleteDevice": "🗑 Delete device"
     },
     "answers": {
       "broadcastStarted": "🚀 Розсилку запущено.",

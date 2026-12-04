@@ -2832,7 +2832,12 @@
       "guideAndroid": "🤖 <b>Android</b>\n1. Google Play から <b>v2rayNG</b> または <b>Hiddify</b> をインストールします。\n2. このボットの購読リンクのページを開き、購読 URL をコピーします。\n3. アプリで <b>+</b> → <b>Import from clipboard</b> をタップします。\n4. 購読を更新し、サーバーを選んで接続します。",
       "guideWindows": "🪟 <b>Windows</b>\n1. <b>Hiddify</b> または <b>v2rayN</b> をインストールします。\n2. このボットの購読リンクのページを開き、購読 URL をコピーします。\n3. アプリで購読を追加し、URL を貼り付けます。\n4. 購読を更新し、サーバーを選んで接続します。",
       "guideMacos": "💻 <b>macOS</b>\n1. <b>Hiddify</b> または <b>V2Box</b> をインストールします。\n2. このボットの購読リンクのページを開き、購読 URL をコピーします。\n3. アプリで購読を追加し、URL を貼り付けます。\n4. 購読を更新し、サーバーを選んで接続します。",
-      "guideLinux": "🐧 <b>Linux</b>\n1. <b>Hiddify</b> (AppImage) または <b>Nekoray</b> をインストールします。\n2. このボットの購読リンクのページを開き、購読 URL をコピーします。\n3. アプリで購読を追加し、URL を貼り付けます。\n4. 購読を更新し、サーバーを選んで接続します。"
+      "guideLinux": "🐧 <b>Linux</b>\n1. <b>Hiddify</b> (AppImage) または <b>Nekoray</b> をインストールします。\n2. このボットの購読リンクのページを開き、購読 URL をコピーします。\n3. アプリで購読を追加し、URL を貼り付けます。\n4. 購読を更新し、サーバーを選んで接続します。",
+      "devicesEmpty": "No registered devices.",
+      "deviceLastSeen": "Last seen: {{ .Time }}",
+      "deviceDeleteConfirm": "Delete this device?\n\n<b>{{ .Device }}</b>",
+      "deviceDeleted": "Device removed.",
+      "deviceBlocked": "blocked"
     },
     "buttons": {
       "closeKeyboard": "❌ キーボードを閉じる",
@@ -2894,12 +2899,15 @@
       "attachInbound": "インバウンドを追加 ({{ .Count }})",
       "attachDone": "✅ 完了",
       "getOneConfig": "🎯 1つ取得",
-      "setupGuide": "📖 設定ガイド",
       "guideIos": "🍎 iPhone / iPad",
       "guideAndroid": "🤖 Android",
       "guideWindows": "🪟 Windows",
       "guideMacos": "💻 macOS",
-      "guideLinux": "🐧 Linux"
+      "guideLinux": "🐧 Linux",
+      "subscription": "📡 Subscription",
+      "myDevices": "📱 My devices",
+      "deleteDevice": "🗑 Delete",
+      "confirmDeleteDevice": "🗑 Delete device"
     },
     "answers": {
       "broadcastStarted": "🚀 一括送信を開始しました。",

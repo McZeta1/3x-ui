@@ -39,32 +39,19 @@ func (t *Tgbot) screenClientHome(chatID, userID int64, delivery ...screenDeliver
 		t.sendNotice(chatID, t.I18nBot("tgbot.answers.askToAddUserId", "TgUserID=="+strconv.FormatInt(userID, 10)))
 		return
 	}
-	var body strings.Builder
-	for _, traffic := range traffics {
-		body.WriteString(t.clientInfoMsg(traffic, true, true, true, true, true, true))
-		body.WriteString("\r\n")
-	}
-	// One subscription needs no choice (links and QR are right here); several are
-	// one row each. Either way this is the client's top level, so no back button.
-	var rows [][]telego.InlineKeyboardButton
 	if len(traffics) == 1 {
-		rows = append(rows,
-			tu.InlineKeyboardRow(
-				t.btn("tgbot.buttons.links", "client_sub_links"),
-				t.btn("tgbot.buttons.qrCode", "client_qr_links"),
-			),
-			tu.InlineKeyboardRow(
-				t.btn("tgbot.buttons.getOneConfig", "client_one_link"),
-				t.btn("tgbot.buttons.setupGuide", cbClientGuide),
-			),
-		)
-	} else {
-		for _, traffic := range traffics {
-			rows = append(rows, tu.InlineKeyboardRow(
-				t.btn2(traffic.Email, t.encodeQuery("client_sub_links "+traffic.Email)),
-			))
-		}
-		rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.setupGuide", cbClientGuide)))
+		t.screenClientSummary(chatID, traffics[0].Email, true, delivery...)
+		return
+	}
+	// Several subscriptions: show the compact cards and let the user pick one.
+	var body strings.Builder
+	var rows [][]telego.InlineKeyboardButton
+	for _, traffic := range traffics {
+		body.WriteString(t.clientSubscriptionSummary(traffic))
+		body.WriteString("\r\n")
+		rows = append(rows, tu.InlineKeyboardRow(
+			t.btn2(traffic.Email, t.encodeQuery("client_summary "+traffic.Email)),
+		))
 	}
 	t.renderScreen(chatID, t.rootScreen("main", body.String(), rows...), delivery...)
 }

@@ -2832,7 +2832,12 @@
       "guideAndroid": "🤖 <b>Android</b>\n1. Instale <b>v2rayNG</b> ou <b>Hiddify</b> pelo Google Play.\n2. Abra a página de links de assinatura neste bot e copie sua URL.\n3. No app, toque em <b>+</b> → <b>Import from clipboard</b>.\n4. Atualize a assinatura, escolha um servidor e conecte.",
       "guideWindows": "🪟 <b>Windows</b>\n1. Instale <b>Hiddify</b> ou <b>v2rayN</b>.\n2. Abra a página de links de assinatura neste bot e copie sua URL.\n3. No app, adicione uma assinatura e cole a URL.\n4. Atualize a assinatura, escolha um servidor e conecte.",
       "guideMacos": "💻 <b>macOS</b>\n1. Instale <b>Hiddify</b> ou <b>V2Box</b>.\n2. Abra a página de links de assinatura neste bot e copie sua URL.\n3. No app, adicione uma assinatura e cole a URL.\n4. Atualize a assinatura, escolha um servidor e conecte.",
-      "guideLinux": "🐧 <b>Linux</b>\n1. Instale <b>Hiddify</b> (AppImage) ou <b>Nekoray</b>.\n2. Abra a página de links de assinatura neste bot e copie sua URL.\n3. No app, adicione uma assinatura e cole a URL.\n4. Atualize a assinatura, escolha um servidor e conecte."
+      "guideLinux": "🐧 <b>Linux</b>\n1. Instale <b>Hiddify</b> (AppImage) ou <b>Nekoray</b>.\n2. Abra a página de links de assinatura neste bot e copie sua URL.\n3. No app, adicione uma assinatura e cole a URL.\n4. Atualize a assinatura, escolha um servidor e conecte.",
+      "devicesEmpty": "No registered devices.",
+      "deviceLastSeen": "Last seen: {{ .Time }}",
+      "deviceDeleteConfirm": "Delete this device?\n\n<b>{{ .Device }}</b>",
+      "deviceDeleted": "Device removed.",
+      "deviceBlocked": "blocked"
     },
     "buttons": {
       "closeKeyboard": "❌ Fechar teclado",
@@ -2894,12 +2899,15 @@
       "attachInbound": "Anexar inbound ({{ .Count }})",
       "attachDone": "✅ Concluído",
       "getOneConfig": "🎯 Obter um",
-      "setupGuide": "📖 Guia de instalação",
       "guideIos": "🍎 iPhone / iPad",
       "guideAndroid": "🤖 Android",
       "guideWindows": "🪟 Windows",
       "guideMacos": "💻 macOS",
-      "guideLinux": "🐧 Linux"
+      "guideLinux": "🐧 Linux",
+      "subscription": "📡 Subscription",
+      "myDevices": "📱 My devices",
+      "deleteDevice": "🗑 Delete",
+      "confirmDeleteDevice": "🗑 Delete device"
     },
     "answers": {
       "broadcastStarted": "🚀 Transmissão iniciada.",

@@ -728,9 +728,9 @@ func TestClientBackButtonIsAllowed(t *testing.T) {
 	}
 }
 
-// A client with one subscription has nothing to choose: the links must open
-// directly instead of asking the client to tap its own name.
-func TestClientMenuWithOneSubscriptionOpensLinksDirectly(t *testing.T) {
+// A client with one subscription lands on the compact card with exactly the
+// subscription and device controls.
+func TestClientMenuWithOneSubscriptionOpensSummaryDirectly(t *testing.T) {
 	tb, calls := newScreenTgbot(t, false)
 	initReportDB(t)
 	setTestAdmins(t)
@@ -746,16 +746,14 @@ func TestClientMenuWithOneSubscriptionOpensLinksDirectly(t *testing.T) {
 		t.Fatal("no screen was tracked")
 	}
 	markup, _ := json.Marshal(sc.markup)
-	// The client's own top level: its subscription's real actions, right there,
-	// and none of the controls that used to do nothing.
-	for _, want := range []string{"client_sub_links", "client_qr_links"} {
+	for _, want := range []string{"client_subscription", "client_devices"} {
 		if !strings.Contains(string(markup), want) {
 			t.Errorf("the client's menu lacks %s: %s", want, markup)
 		}
 	}
-	for _, gone := range []string{"client_commands", "client_traffic", "pleaseChoose", "\"home\""} {
+	for _, gone := range []string{"client_commands", "client_traffic", "client_one_link", "client_qr_links", cbClientGuide, "\"home\""} {
 		if strings.Contains(string(markup), gone) {
-			t.Errorf("the dead or pointless %s control is still offered: %s", gone, markup)
+			t.Errorf("the removed %s control is still offered: %s", gone, markup)
 		}
 	}
 }
