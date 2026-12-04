@@ -50,6 +50,12 @@ func TestRenderSubPlaceholders(t *testing.T) {
 			want: "sub-123/{{INBOUND}}/{{TRAFFIC_LEFT}}/{{PROTOCOL}}/{EMAIL}",
 		},
 		{
+			name: "base64 sub id",
+			tmpl: "https://t.me/bot?start={{SUB_ID_B64}}",
+			data: subPlaceholderData{SubID: "sub-123"},
+			want: "https://t.me/bot?start=c3ViLTEyMw",
+		},
+		{
 			name: "URL values are escaped",
 			tmpl: "https://support.example/?email={{EMAIL}}&sub={{SUB_ID}}",
 			data: subPlaceholderData{

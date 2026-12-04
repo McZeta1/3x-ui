@@ -38,7 +38,7 @@ func (ctx remarkContext) configName() string {
 
 // remarkVarRe matches a {{TOKEN}} placeholder. Tokens are uppercase letters and
 // underscores only, so ordinary braces in a remark are left untouched.
-var remarkVarRe = regexp.MustCompile(`\{\{([A-Z_]+)\}\}`)
+var remarkVarRe = regexp.MustCompile(`\{\{([A-Z0-9_]+)\}\}`)
 
 // remarkToken is one {{TOKEN}} occurrence: its name and the byte range it spans
 // in the segment it was found in.

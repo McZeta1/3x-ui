@@ -1,6 +1,7 @@
 package sub
 
 import (
+	"encoding/base64"
 	"errors"
 	"net/url"
 	"strings"
@@ -47,11 +48,13 @@ func renderSubPlaceholders(value string, data subPlaceholderData) string {
 }
 
 var subMetadataTokens = map[string]bool{
-	"EMAIL":       true,
-	"ID":          true,
-	"SHORT_ID":    true,
-	"TELEGRAM_ID": true,
-	"SUB_ID":      true,
+	"EMAIL":         true,
+	"ID":            true,
+	"SHORT_ID":      true,
+	"TELEGRAM_ID":   true,
+	"SUB_ID":        true,
+	"SUB_ID_B64":    true,
+	"SUB_ID_BASE64": true,
 }
 
 func expandSubMetadataVars(template string, ctx remarkContext, escape bool) string {
@@ -61,6 +64,9 @@ func expandSubMetadataVars(template string, ctx remarkContext, escape bool) stri
 			return match
 		}
 		value := remarkVarValue(token, ctx)
+		if token == "SUB_ID_B64" || token == "SUB_ID_BASE64" {
+			value = base64.RawURLEncoding.EncodeToString([]byte(ctx.client.SubID))
+		}
 		if escape {
 			return url.QueryEscape(value)
 		}
