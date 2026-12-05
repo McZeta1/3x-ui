@@ -104,6 +104,7 @@ func (a *SettingController) validateRegex(c *gin.Context) {
 // getAllSetting retrieves all current settings as the browser-safe view:
 // secret values are redacted and surfaced as has* presence flags instead.
 func (a *SettingController) getAllSetting(c *gin.Context) {
+	service.RememberPanelHost(c.Request.Host)
 	allSetting, err := a.settingService.GetAllSettingView()
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.settings.toasts.getSettings"), err)
@@ -114,6 +115,7 @@ func (a *SettingController) getAllSetting(c *gin.Context) {
 
 // getDefaultSettings retrieves the default settings based on the host.
 func (a *SettingController) getDefaultSettings(c *gin.Context) {
+	service.RememberPanelHost(c.Request.Host)
 	result, err := a.settingService.GetDefaultSettings(c.Request.Host)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.settings.toasts.getSettings"), err)
@@ -128,6 +130,7 @@ func (a *SettingController) getFactoryDefaults(c *gin.Context) {
 
 // updateSetting updates all settings with the provided data.
 func (a *SettingController) updateSetting(c *gin.Context) {
+	service.RememberPanelHost(c.Request.Host)
 	form, ok := middleware.BindAndValidate[updateSettingForm](c)
 	if !ok {
 		return

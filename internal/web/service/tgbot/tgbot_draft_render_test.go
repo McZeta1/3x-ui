@@ -31,10 +31,10 @@ func TestClientDraftMessageRendersHTML(t *testing.T) {
 
 	out := (&Tgbot{}).BuildClientDraftMessage(draft)
 
-	if !strings.Contains(out, "<b>New client draft</b>") {
+	if !strings.Contains(out, "<b>Черновик нового клиента</b>") {
 		t.Errorf("draft title is not HTML markup: %q", out)
 	}
-	if strings.Contains(out, "*New client draft*") || strings.Contains(out, "`") {
+	if strings.Contains(out, "*Черновик нового клиента*") || strings.Contains(out, "`") {
 		t.Errorf("draft still carries Markdown markers: %q", out)
 	}
 	if strings.Contains(out, "<b>promo</b>") {

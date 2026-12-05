@@ -2839,7 +2839,11 @@
       "deviceDeleted": "Device removed.",
       "deviceBlocked": "blocked",
       "trafficTotal": "📊 Traffic: ↑↓{{ .Used }} / {{ .Total }}\r\n",
-      "devicesCount": "📱 Devices used: {{ .Used }} of {{ .Total }}\r\n"
+      "devicesCount": "📱 Devices used: {{ .Used }} of {{ .Total }}\r\n",
+      "subscriptionActive": "💡 Subscription active\r\n",
+      "subscriptionInactive": "💡 Subscription inactive\r\n",
+      "devicesCountUnlimited": "📱 Devices used: {{ .Used }}\r\n",
+      "deviceApp": "App: {{ .App }}\r\n"
     },
     "buttons": {
       "closeKeyboard": "❌ اقفل الكيبورد",

@@ -675,22 +675,22 @@ func sheetBytesForTest(t *testing.T, file *telego.InputFile) []byte {
 // ord is rune to int, for the emoji range checks in the menu tests.
 func ord(ch rune) int { return int(ch) }
 
-// localizeWithRealBundle points the bot localizer at the shipped en-US file, so
+// localizeWithRealBundle points the Telegram bot localizer at the shipped Russian file, so
 // a test sees the text a user would, not the bare key.
 func localizeWithRealBundle(t *testing.T) {
 	t.Helper()
-	path := filepath.Join(repoRootForTest(t), "internal/web/translation/en-US.json")
+	path := filepath.Join(repoRootForTest(t), "internal/web/translation/ru-RU.json")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("read %s: %v", path, err)
 	}
-	bundle := i18n.NewBundle(language.MustParse("en-US"))
+	bundle := i18n.NewBundle(language.MustParse("ru-RU"))
 	bundle.RegisterUnmarshalFunc("json", json.Unmarshal)
 	if _, err := bundle.ParseMessageFileBytes(data, path); err != nil {
 		t.Fatalf("parse %s: %v", path, err)
 	}
-	orig := locale.SwapBotLocalizer(i18n.NewLocalizer(bundle, "en-US"))
-	t.Cleanup(func() { locale.SwapBotLocalizer(orig) })
+	orig := locale.SwapTgBotLocalizer(i18n.NewLocalizer(bundle, "ru-RU"))
+	t.Cleanup(func() { locale.SwapTgBotLocalizer(orig) })
 }
 
 // seeding a client bound to a Telegram user, which the client screens key on
@@ -1101,7 +1101,7 @@ func TestBroadcastCopyToAClientCarriesHide(t *testing.T) {
 	}
 	// A blank label would be worse than English: a client's language need not be
 	// one the panel ships.
-	if !strings.Contains(got, "Hide") {
+	if !strings.Contains(got, "Скрыть") {
 		t.Errorf("the hide button has no visible label: %s", got)
 	}
 }
@@ -1321,5 +1321,25 @@ func TestAdminTappingTheClientCardQRCodeDrawsTheCode(t *testing.T) {
 	}
 	if countMethod(calls(), "sendPhoto") == 0 && countMethod(calls(), "editMessageMedia") == 0 {
 		t.Error("the qr screen was never drawn")
+	}
+}
+
+// Every screen separates its title from the body with one blank line.
+func TestScreenHeaderHasABlankLineBeforeTheBody(t *testing.T) {
+	tb, calls := newScreenTgbot(t, false)
+
+	sc := tb.newScreen("main", "тело экрана")
+	tb.setScreenTitle(sc, "Заголовок")
+	tb.renderScreen(1, sc)
+
+	sent := ""
+	for _, call := range calls() {
+		if call.Method == "sendPhoto" || call.Method == "sendMessage" {
+			sent = call.text()
+			break
+		}
+	}
+	if want := "<b>Заголовок</b>\r\n\r\nтело экрана"; sent != want {
+		t.Errorf("screen text = %q, want %q", sent, want)
 	}
 }

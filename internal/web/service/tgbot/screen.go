@@ -127,7 +127,7 @@ func (t *Tgbot) newScreen(kind, body string, rows ...[]telego.InlineKeyboardButt
 	rows = t.ensureWayOut(rows)
 	header := ""
 	if crumb := t.breadcrumb(kind); crumb != "" {
-		header = "<b>" + crumb + "</b>\r\n"
+		header = "<b>" + crumb + "</b>\r\n\r\n"
 	}
 	// Bodies arrive with either line ending; paging splits on CRLF, so a body
 	// built with bare LF would silently stay one over-long page.
@@ -146,7 +146,7 @@ func (t *Tgbot) setScreenTitle(sc *screen, title string) {
 	if sc == nil || strings.TrimSpace(title) == "" {
 		return
 	}
-	sc.header = "<b>" + html.EscapeString(title) + "</b>\r\n"
+	sc.header = "<b>" + html.EscapeString(title) + "</b>\r\n\r\n"
 	sc.pages = pageMessage(sc.body, botCaptionLimit-len(sc.header))
 }
 
@@ -461,7 +461,7 @@ func (t *Tgbot) hideButton() *telego.InlineKeyboardMarkup {
 func hideButtonMarkup() *telego.InlineKeyboardMarkup {
 	label := (&Tgbot{}).I18nBot("tgbot.buttons.hide")
 	if strings.TrimSpace(label) == "" {
-		label = "🙈 Hide"
+		label = "🙈 Скрыть"
 	}
 	return tu.InlineKeyboard(tu.InlineKeyboardRow(
 		tu.InlineKeyboardButton(label).WithCallbackData("hide"),

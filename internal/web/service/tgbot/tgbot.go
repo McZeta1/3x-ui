@@ -265,7 +265,7 @@ func (t *Tgbot) I18nBot(name string, params ...string) string {
 		}
 		escaped[i] = key + "==" + html.EscapeString(value)
 	}
-	return locale.I18n(locale.Bot, name, escaped...)
+	return locale.I18n(locale.TgBot, name, escaped...)
 }
 
 // GetHashStorage returns the hash storage instance for callback queries.

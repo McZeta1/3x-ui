@@ -40,16 +40,16 @@ func (t *Tgbot) screenClientSummary(chatID int64, email string, root bool, deliv
 }
 
 func (t *Tgbot) clientSubscriptionSummary(traffic *xray.ClientTraffic) string {
-	active := t.I18nBot("tgbot.messages.no")
-	if traffic.Enable {
-		active = t.I18nBot("tgbot.messages.yes")
-	}
 	lastOnline := t.I18nBot("tgbot.noValue")
 	if traffic.LastOnline > 0 {
 		lastOnline = time.UnixMilli(traffic.LastOnline).Format("2006-01-02 15:04:05")
 	}
 	var body strings.Builder
-	body.WriteString(t.I18nBot("tgbot.messages.active", "Enable=="+active))
+	if traffic.Enable {
+		body.WriteString(t.I18nBot("tgbot.messages.subscriptionActive"))
+	} else {
+		body.WriteString(t.I18nBot("tgbot.messages.subscriptionInactive"))
+	}
 	body.WriteString(t.I18nBot("tgbot.messages.lastOnline", "Time=="+lastOnline))
 	if traffic.ExpiryTime < 0 {
 		body.WriteString(t.I18nBot("tgbot.messages.expire",
@@ -95,9 +95,14 @@ func (t *Tgbot) screenClientDevices(chatID int64, email string) {
 		t.sendNotice(chatID, t.I18nBot("tgbot.answers.errorOperation"))
 		return
 	}
-	used, total := clientDeviceCount(t, email, devices)
-	body := t.I18nBot("tgbot.messages.devicesCount",
-		"Used=="+strconv.Itoa(used), "Total=="+total)
+	used, limit, limited := clientDeviceCount(t, email, devices)
+	body := ""
+	if limited {
+		body = t.I18nBot("tgbot.messages.devicesCount",
+			"Used=="+strconv.Itoa(used), "Total=="+strconv.Itoa(limit))
+	} else {
+		body = t.I18nBot("tgbot.messages.devicesCountUnlimited", "Used=="+strconv.Itoa(used))
+	}
 	if len(devices) == 0 {
 		body += t.I18nBot("tgbot.messages.devicesEmpty") + "\n"
 	}
@@ -105,6 +110,7 @@ func (t *Tgbot) screenClientDevices(chatID int64, email string) {
 	for _, device := range devices {
 		label := clientDeviceLabel(device)
 		body += "\n" + deviceIcon(device) + " <b>" + html.EscapeString(label) + "</b>\n"
+		body += "  " + t.I18nBot("tgbot.messages.deviceApp", "App=="+clientDeviceApp(t, device))
 		if device.Blocked {
 			body += "  " + t.I18nBot("tgbot.messages.deviceBlocked") + "\n"
 		}
@@ -114,7 +120,7 @@ func (t *Tgbot) screenClientDevices(chatID int64, email string) {
 		}
 		if !device.Blocked {
 			rows = append(rows, tu.InlineKeyboardRow(t.btn2(
-				t.I18nBot("tgbot.buttons.deleteDevice")+"  "+truncateText(label, 24),
+				t.I18nBot("tgbot.buttons.deleteDevice")+" "+truncateText(label, 24),
 				t.encodeQuery("client_device_del "+email+" "+strconv.Itoa(device.Id)),
 			)))
 		}
@@ -125,24 +131,22 @@ func (t *Tgbot) screenClientDevices(chatID int64, email string) {
 	t.renderScreen(chatID, sc)
 }
 
-func clientDeviceCount(t *Tgbot, email string, devices []service.ClientHwidInfo) (int, string) {
-	used := 0
+func clientDeviceCount(t *Tgbot, email string, devices []service.ClientHwidInfo) (used, limit int, limited bool) {
 	for _, device := range devices {
 		if !device.Blocked {
 			used++
 		}
 	}
-	total := "∞"
 	record, err := t.clientService.GetRecordByEmail(nil, email)
 	if err == nil && record != nil {
-		if status, found, statusErr := t.clientService.HwidSlotStatusForSubID(record.SubID); statusErr == nil && found && status.Active {
+		if status, found, statusErr := t.clientService.HwidSlotStatusForSubID(record.SubID); statusErr == nil && found && status.Active && status.Limit > 0 {
 			if status.Registered > used {
 				used = status.Registered
 			}
-			total = strconv.Itoa(status.Limit)
+			return used, status.Limit, true
 		}
 	}
-	return used, total
+	return used, 0, false
 }
 
 func (t *Tgbot) screenClientDeviceDelete(chatID int64, email string, id int) {
@@ -200,27 +204,119 @@ func clientDeviceLabel(device service.ClientHwidInfo) string {
 		parts = append(parts, device.UserAgent)
 	}
 	if len(parts) == 0 {
-		return "device " + device.Fingerprint
+		return "Устройство " + device.Fingerprint
 	}
 	return strings.Join(parts, " · ")
 }
 
+type deviceKind uint8
+
+const (
+	deviceUnknown deviceKind = iota
+	devicePC
+	devicePhone
+	deviceTablet
+	deviceTV
+)
+
 func deviceIcon(device service.ClientHwidInfo) string {
-	text := strings.ToLower(device.DeviceOS + " " + device.UserAgent)
-	switch {
-	case strings.Contains(text, "android"):
-		return "🤖"
-	case strings.Contains(text, "ios"), strings.Contains(text, "iphone"), strings.Contains(text, "ipad"):
-		return "📱"
-	case strings.Contains(text, "windows"):
+	switch deviceKindOf(device) {
+	case devicePC:
 		return "🖥️"
-	case strings.Contains(text, "mac"), strings.Contains(text, "darwin"):
-		return "💻"
-	case strings.Contains(text, "linux"):
-		return "🐧"
-	default:
+	case devicePhone:
 		return "📱"
+	case deviceTablet:
+		return "📲"
+	case deviceTV:
+		return "📺"
+	default:
+		return "❓"
 	}
+}
+
+// deviceKindOf reduces the metadata clients report to the five kinds the
+// device screen distinguishes; TV and tablet win over a generic Android UA.
+func deviceKindOf(device service.ClientHwidInfo) deviceKind {
+	text := strings.ToLower(strings.Join([]string{device.DeviceOS, device.DeviceModel, device.UserAgent}, " "))
+	switch {
+	case containsAnyOf(text, "android tv", "androidtv", "apple tv", "appletv", "tvos", "smart-tv", "smarttv", "smart tv", "firetv", "fire tv", "roku", "bravia", "webos", "tizen", " tv", "tv "):
+		return deviceTV
+	case containsAnyOf(text, "ipad", "tablet", " tab", "tab ", "kindle", "sm-t", "nexus 7", "nexus 9", "nexus 10", "matepad", "mediapad"):
+		return deviceTablet
+	case containsAnyOf(text, "iphone", "phone", "mobile", "pixel", "sm-g", "sm-a", "sm-n", "sm-s", "sm-j", "sm-m", "sm-f", "redmi", "oneplus", "xiaomi", "huawei", "honor", "oppo", "vivo", "motorola", "nokia", "galaxy", "poco", "realme", "moto", "xperia"):
+		return devicePhone
+	case strings.Contains(text, "android"):
+		// Android tablets often omit "Mobile"; a known phone model was caught above.
+		if strings.Contains(text, "mobile") {
+			return devicePhone
+		}
+		return deviceTablet
+	case containsAnyOf(text, "windows", "win32", "win64", "macos", "mac os", "darwin", "linux", "ubuntu", "debian", "fedora", "chrome os", "chromebook", "freebsd", "desktop", "x11", " pc"):
+		return devicePC
+	default:
+		return deviceUnknown
+	}
+}
+
+func containsAnyOf(text string, needles ...string) bool {
+	for _, needle := range needles {
+		if strings.Contains(text, needle) {
+			return true
+		}
+	}
+	return false
+}
+
+var clientApps = []struct {
+	match string
+	name  string
+}{
+	{"v2raytun", "V2RayTun"},
+	{"v2rayng", "v2rayNG"},
+	{"shadowrocket", "Shadowrocket"},
+	{"streisand", "Streisand"},
+	{"hiddify", "Hiddify"},
+	{"nekobox", "NekoBox"},
+	{"nekoray", "NekoRay"},
+	{"sing-box", "sing-box"},
+	{"singbox", "sing-box"},
+	{"quantumult", "Quantumult"},
+	{"surfboard", "Surfboard"},
+	{"v2box", "V2Box"},
+	{"mihomo", "Mihomo"},
+	{"clash", "Clash"},
+	{"foxray", "FoXray"},
+	{"incy", "Incy"},
+	{"happ", "Happ"},
+	{"loon", "Loon"},
+	{"stash", "Stash"},
+}
+
+// clientDeviceApp names the app a device last used, falling back to the
+// user-agent's product token so an unknown client is still identifiable.
+func clientDeviceApp(t *Tgbot, device service.ClientHwidInfo) string {
+	ua := strings.TrimSpace(device.UserAgent)
+	lower := strings.ToLower(ua)
+	for _, app := range clientApps {
+		if strings.Contains(lower, app.match) {
+			return app.name
+		}
+	}
+	if ua == "" {
+		return t.I18nBot("tgbot.unknown")
+	}
+	product := ua
+	if cut := strings.IndexAny(product, "/ ;"); cut >= 0 {
+		product = product[:cut]
+	}
+	product = strings.TrimSpace(product)
+	if product == "" {
+		return t.I18nBot("tgbot.unknown")
+	}
+	if len([]rune(product)) > 32 {
+		product = string([]rune(product)[:32])
+	}
+	return product
 }
 
 func truncateText(value string, limit int) string {

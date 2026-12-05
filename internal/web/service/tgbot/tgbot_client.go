@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"net"
 	"net/url"
 	"slices"
 	"strconv"
@@ -44,12 +45,12 @@ func (t *Tgbot) BuildClientDraftMessage(draft *clientDraft) string {
 		}
 	}
 
-	traffic := "♾️ Unlimited(Reset)"
+	traffic := t.I18nBot("tgbot.unlimited")
 	if draft.totalGB > 0 {
 		traffic = common.FormatTraffic(draft.totalGB)
 	}
 
-	ipLimit := "♾️ Unlimited(Reset)"
+	ipLimit := t.I18nBot("tgbot.unlimited")
 	if draft.limitIP > 0 {
 		ipLimit = fmt.Sprint(draft.limitIP)
 	}
@@ -70,14 +71,14 @@ func (t *Tgbot) BuildClientDraftMessage(draft *clientDraft) string {
 	}
 
 	var b strings.Builder
-	b.WriteString("📝 <b>New client draft</b>\r\n")
-	fmt.Fprintf(&b, "📧 Email: <code>%s</code>\r\n", html.EscapeString(draft.email))
-	fmt.Fprintf(&b, "🔗 Attached: %s\r\n", html.EscapeString(attached))
-	fmt.Fprintf(&b, "📊 Traffic: %s\r\n", traffic)
-	fmt.Fprintf(&b, "📅 Expire: %s\r\n", expiry)
-	fmt.Fprintf(&b, "🔢 IP limit: %s\r\n", ipLimit)
-	fmt.Fprintf(&b, "👤 TG user: %s\r\n", html.EscapeString(tgID))
-	fmt.Fprintf(&b, "💬 Comment: %s\r\n", html.EscapeString(comment))
+	b.WriteString("📝 <b>Черновик нового клиента</b>\r\n")
+	fmt.Fprintf(&b, "📧 Почта: <code>%s</code>\r\n", html.EscapeString(draft.email))
+	fmt.Fprintf(&b, "🔗 Входящие: %s\r\n", html.EscapeString(attached))
+	fmt.Fprintf(&b, "📊 Трафик: %s\r\n", traffic)
+	fmt.Fprintf(&b, "📅 Окончание: %s\r\n", expiry)
+	fmt.Fprintf(&b, "🔢 Лимит IP: %s\r\n", ipLimit)
+	fmt.Fprintf(&b, "👤 Telegram ID: %s\r\n", html.EscapeString(tgID))
+	fmt.Fprintf(&b, "💬 Комментарий: %s\r\n", html.EscapeString(comment))
 	return b.String()
 }
 
@@ -137,10 +138,10 @@ func validSubscriptionBase(raw, subID string) bool {
 		return false
 	}
 	u, err := url.Parse(raw)
-	if err != nil || u.Scheme == "" || u.Hostname() == "" {
+	if err != nil || u.Scheme == "" {
 		return false
 	}
-	return !looksLikeUUID(u.Hostname()) && !strings.EqualFold(u.Hostname(), subID)
+	return validSubscriptionHost(u.Hostname(), subID)
 }
 
 func looksLikeUUID(value string) bool {
@@ -148,94 +149,136 @@ func looksLikeUUID(value string) bool {
 	return err == nil
 }
 
-// buildSubscriptionURLs builds the HTML sub page URL and JSON subscription URL for a client email
+// buildSubscriptionURLs builds the subscription page URL and JSON subscription
+// URL the same way the panel's Client Information page does.
 func (t *Tgbot) buildSubscriptionURLs(email string) (string, string, error) {
-	// Resolve subId from client email
-	traffic, client, err := t.inboundService.GetClientByEmail(email)
-	_ = traffic
+	_, client, err := t.inboundService.GetClientByEmail(email)
 	if err != nil || client == nil {
 		return "", "", errors.New("client not found")
 	}
 
-	// Gather settings to construct absolute URLs
 	subURI, _ := t.settingService.GetSubURI()
 	subJsonURI, _ := t.settingService.GetSubJsonURI()
-	subDomain, _ := t.settingService.GetSubDomain()
-	subPort, _ := t.settingService.GetSubPort()
+	subJsonEnable, _ := t.settingService.GetSubJsonEnable()
 	subPath, _ := t.settingService.GetSubPath()
 	subJsonPath, _ := t.settingService.GetSubJsonPath()
-	subJsonEnable, _ := t.settingService.GetSubJsonEnable()
+
+	if !validSubscriptionBase(subURI, client.SubID) {
+		subURI = ""
+	}
+	if !validSubscriptionBase(subJsonURI, client.SubID) {
+		subJsonURI = ""
+	}
+
+	scheme, host := t.subscriptionBase(client.SubID)
+	subURL := ""
+	if subURI != "" {
+		if !strings.HasSuffix(subURI, "/") {
+			subURI += "/"
+		}
+		subURL = subURI + client.SubID
+	} else {
+		subURL = fmt.Sprintf("%s://%s%s%s", scheme, host, normalizedSubPath(subPath), client.SubID)
+	}
+
+	subJsonURL := ""
+	if subJsonEnable {
+		switch {
+		case subJsonURI != "":
+			if !strings.HasSuffix(subJsonURI, "/") {
+				subJsonURI += "/"
+			}
+			subJsonURL = subJsonURI + client.SubID
+		default:
+			jsonBase := scheme + "://" + host
+			if base := baseFromURI(subURI); base != "" {
+				jsonBase = base
+			}
+			subJsonURL = fmt.Sprintf("%s%s%s", jsonBase, normalizedSubPath(subJsonPath), client.SubID)
+		}
+	}
+	return subURL, subJsonURL, nil
+}
+
+// subscriptionBase resolves the reachable host and scheme for a subscription
+// link. The configured sub domain wins, then the host the panel was opened on.
+func (t *Tgbot) subscriptionBase(subID string) (string, string) {
+	subPort, _ := t.settingService.GetSubPort()
+	subDomain, _ := t.settingService.GetSubDomain()
+	webDomain, _ := t.settingService.GetWebDomain()
 	subKeyFile, _ := t.settingService.GetSubKeyFile()
 	subCertFile, _ := t.settingService.GetSubCertFile()
 
-	tls := (subKeyFile != "" && subCertFile != "")
+	tls := subKeyFile != "" && subCertFile != ""
 	scheme := "http"
 	if tls {
 		scheme = "https"
 	}
 
-	// A UUID in the host means a malformed subURI/subDomain, never a real
-	// panel address; prefer the panel's webDomain in that case.
-	if !validSubscriptionBase(subURI, client.SubID) {
-		subURI = ""
-	}
-	if subDomain == "" || looksLikeUUID(subDomain) || strings.EqualFold(subDomain, client.SubID) {
-		if d, err := t.settingService.GetWebDomain(); err == nil && d != "" && !looksLikeUUID(d) && !strings.EqualFold(d, client.SubID) {
-			subDomain = d
-		} else if hostname != "" && !looksLikeUUID(hostname) && !strings.EqualFold(hostname, client.SubID) {
-			subDomain = hostname
-		} else {
-			subDomain = "localhost"
+	domain := ""
+	for _, candidate := range []string{subDomain, service.PanelHost(), webDomain} {
+		if host := hostFromRaw(candidate); validSubscriptionHost(host, subID) {
+			domain = host
+			break
 		}
 	}
+	if domain == "" {
+		domain = "localhost"
+	}
+	if subPort <= 0 || (subPort == 443 && tls) || (subPort == 80 && !tls) {
+		return scheme, domain
+	}
+	return scheme, net.JoinHostPort(domain, strconv.Itoa(subPort))
+}
 
-	host := subDomain
-	if (subPort == 443 && tls) || (subPort == 80 && !tls) {
-		// standard ports: no port in host
-	} else {
-		host = fmt.Sprintf("%s:%d", subDomain, subPort)
+func validSubscriptionHost(host, subID string) bool {
+	if host == "" || strings.EqualFold(host, "localhost") || looksLikeUUID(host) || strings.EqualFold(host, subID) {
+		return false
 	}
+	if ip := net.ParseIP(host); ip != nil && (ip.IsLoopback() || ip.IsUnspecified()) {
+		return false
+	}
+	return true
+}
 
-	// Ensure paths
-	if !strings.HasPrefix(subPath, "/") {
-		subPath = "/" + subPath
+// hostFromRaw keeps only the host part of a configured domain, with or without
+// its port, so a stored "domain:port" cannot grow a second port.
+func hostFromRaw(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
 	}
-	if !strings.HasSuffix(subPath, "/") {
-		subPath = subPath + "/"
-	}
-	if !strings.HasPrefix(subJsonPath, "/") {
-		subJsonPath = "/" + subJsonPath
-	}
-	if !strings.HasSuffix(subJsonPath, "/") {
-		subJsonPath = subJsonPath + "/"
-	}
-
-	var subURL string
-	var subJsonURL string
-
-	// If pre-configured URIs are available, use them directly
-	if subURI != "" {
-		if !strings.HasSuffix(subURI, "/") {
-			subURI = subURI + "/"
+	if strings.Contains(raw, "://") {
+		if u, err := url.Parse(raw); err == nil {
+			return u.Hostname()
 		}
-		subURL = fmt.Sprintf("%s%s", subURI, client.SubID)
-	} else {
-		subURL = fmt.Sprintf("%s://%s%s%s", scheme, host, subPath, client.SubID)
+		return ""
 	}
+	if u, err := url.Parse("//" + raw); err == nil {
+		return u.Hostname()
+	}
+	return ""
+}
 
-	if subJsonURI != "" {
-		if !strings.HasSuffix(subJsonURI, "/") {
-			subJsonURI = subJsonURI + "/"
-		}
-		subJsonURL = fmt.Sprintf("%s%s", subJsonURI, client.SubID)
-	} else {
-		subJsonURL = fmt.Sprintf("%s://%s%s%s", scheme, host, subJsonPath, client.SubID)
+func normalizedSubPath(path string) string {
+	if path == "" {
+		return "/"
 	}
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	if !strings.HasSuffix(path, "/") {
+		path += "/"
+	}
+	return path
+}
 
-	if !subJsonEnable {
-		subJsonURL = ""
+func baseFromURI(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return ""
 	}
-	return subURL, subJsonURL, nil
+	return u.Scheme + "://" + u.Host
 }
 
 // clientSubLinks builds the subscription's links in-process for the host subURL
@@ -338,7 +381,7 @@ func (t *Tgbot) clientInfoMsg(
 	output := ""
 	output += t.I18nBot("tgbot.messages.email", "Email=="+traffic.Email)
 	if attachIds, err := t.clientService.GetInboundIdsForEmail(nil, traffic.Email); err == nil && len(attachIds) > 0 {
-		output += fmt.Sprintf("🔗 Inbounds: %s\r\n", html.EscapeString(t.describeAttachedInbounds(attachIds)))
+		output += fmt.Sprintf("🔗 Входящие: %s\r\n", html.EscapeString(t.describeAttachedInbounds(attachIds)))
 	}
 	if printEnabled {
 		output += t.I18nBot("tgbot.messages.enabled", "Enable=="+enabled)
