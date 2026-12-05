@@ -3,9 +3,9 @@ package tgbot
 import (
 	"context"
 	"crypto/rand"
-	"embed"
 	"fmt"
 	"html"
+	"io/fs"
 	"math/big"
 	"net"
 	"net/url"
@@ -314,22 +314,12 @@ func (t *Tgbot) setCachedServerStats(stats string) {
 }
 
 // Start initializes and starts the Telegram bot with the provided translation files.
-func (t *Tgbot) Start(i18nFS embed.FS) error {
+func (t *Tgbot) Start(i18nFS fs.FS) error {
 	// Initialize localizer
 	err := locale.InitLocalizer(i18nFS, &t.settingService)
 	if err != nil {
 		return err
 	}
-
-	// If Start is called again (e.g. during reload), ensure any previous long-polling
-	// loop is stopped before creating a new bot / receiver.
-	StopBot()
-
-	// Initialize hash storage to store callback queries
-	hashStorage = global.NewHashStorage(20 * time.Minute)
-
-	// Initialize worker pool for concurrent message processing (max 10 concurrent handlers)
-	messageWorkerPool = make(chan struct{}, 10)
 
 	t.SetHostname()
 
@@ -352,10 +342,6 @@ func (t *Tgbot) Start(i18nFS embed.FS) error {
 		logger.Warning("Failed to parse admin ID from Telegram bot chat ID:", err)
 		return err
 	}
-	tgBotMutex.Lock()
-	adminIds = parsedAdminIds
-	adminTopics = parsedAdminTopics
-	tgBotMutex.Unlock()
 
 	// Get Telegram bot proxy URL
 	tgBotProxy, err := t.settingService.GetTgBotProxy()
@@ -369,18 +355,31 @@ func (t *Tgbot) Start(i18nFS embed.FS) error {
 		logger.Warning("Failed to get Telegram bot API server URL:", err)
 	}
 
-	// Create new Telegram bot instance
+	// Build the replacement before stopping the running receiver: a bad setting
+	// must not leave the panel with no bot at all.
 	stop := make(chan struct{})
-	botMu.Lock()
-	bot, err = t.NewBot(tgBotToken, tgBotProxy, tgBotAPIServer, stop)
-	if err == nil {
-		botStop = stop
-	}
-	botMu.Unlock()
+	newBot, err := t.NewBot(tgBotToken, tgBotProxy, tgBotAPIServer, stop)
 	if err != nil {
 		logger.Error("Failed to initialize Telegram bot API:", err)
 		return err
 	}
+
+	// If Start is called again (e.g. during reload), stop the previous receiver only
+	// after the replacement passed every check.
+	StopBot()
+
+	hashStorage = global.NewHashStorage(20 * time.Minute)
+	messageWorkerPool = make(chan struct{}, 10)
+
+	tgBotMutex.Lock()
+	adminIds = parsedAdminIds
+	adminTopics = parsedAdminTopics
+	tgBotMutex.Unlock()
+
+	botMu.Lock()
+	bot = newBot
+	botStop = stop
+	botMu.Unlock()
 
 	// Off the start path: with Telegram unreachable these block for a minute,
 	// holding the panel's signal loop and the sub server behind them.
@@ -538,10 +537,13 @@ func parseAdminChats(raw string) ([]int64, map[int64]int, error) {
 	}
 	for entry := range strings.SplitSeq(raw, ",") {
 		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
 		chatPart, topicPart, hasTopic := strings.Cut(entry, ":")
 		id, err := strconv.ParseInt(strings.TrimSpace(chatPart), 10, 64)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, fmt.Errorf("Admin Chat ID %q is not a number", entry)
 		}
 		topic := 0
 		if hasTopic {
@@ -565,6 +567,12 @@ func parseAdminChats(raw string) ([]int64, map[int64]int, error) {
 		}
 	}
 	return ids, topics, nil
+}
+
+// ValidateAdminChats reports whether the Admin Chat ID setting can be parsed.
+func ValidateAdminChats(raw string) error {
+	_, _, err := parseAdminChats(raw)
+	return err
 }
 
 const generalTopicID = 1

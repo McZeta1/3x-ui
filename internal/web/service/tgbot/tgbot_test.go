@@ -3,10 +3,16 @@ package tgbot
 import (
 	"io"
 	"net"
+	"os"
 	"reflect"
 	"slices"
 	"testing"
+	"testing/fstest"
 	"time"
+
+	"github.com/mhsanaei/3x-ui/v3/internal/database"
+	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/locale"
 
 	"github.com/mymmrac/telego"
 	tu "github.com/mymmrac/telego/telegoutil"
@@ -172,6 +178,8 @@ func TestParseAdminChats(t *testing.T) {
 		{name: "mixed with spaces", raw: " 123 , -1001 : 7 ", ids: []int64{123, -1001}, topics: map[int64]int{-1001: 7}},
 		{name: "general topic means no thread", raw: "-1001:1,123", ids: []int64{-1001, 123}, topics: map[int64]int{}},
 		{name: "duplicate chat collapses", raw: "-1001:7,-1001:7,-1001", ids: []int64{-1001}, topics: map[int64]int{-1001: 7}},
+		{name: "trailing comma", raw: "123,", ids: []int64{123}, topics: map[int64]int{}},
+		{name: "blank entries", raw: ", 123 ,, -1001 ,", ids: []int64{123, -1001}, topics: map[int64]int{}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -195,7 +203,7 @@ func TestParseAdminChats(t *testing.T) {
 }
 
 func TestParseAdminChatsRejectsInvalid(t *testing.T) {
-	for _, raw := range []string{"abc", "123:", "123:abc", "123:0", "123:-5", "-1001:7,-1001:8", "123,"} {
+	for _, raw := range []string{"abc", "123:", "123:abc", "123:0", "123:-5", "-1001:7,-1001:8"} {
 		if _, _, err := parseAdminChats(raw); err == nil {
 			t.Errorf("parseAdminChats(%q) accepted invalid input", raw)
 		}
@@ -220,5 +228,36 @@ func TestInAdminTopicRoutesConfiguredChat(t *testing.T) {
 	doc = inAdminTopic(&telego.SendDocumentParams{ChatID: tu.ID(123)})
 	if doc.MessageThreadID != 0 {
 		t.Fatalf("MessageThreadID = %d for chat without topic, want 0", doc.MessageThreadID)
+	}
+}
+
+type botTestLang struct{}
+
+func (botTestLang) GetTgLang() (string, error) { return "en-US", nil }
+
+// A typo in Admin Chat ID used to kill the running receiver before the new one
+// was built, leaving /start unanswered for admins and clients alike.
+func TestStartWithInvalidAdminChatKeepsRunningBot(t *testing.T) {
+	tb := initReportDB(t)
+	db := database.GetDB()
+	for key, value := range map[string]string{"tgBotToken": "123:fake", "tgBotChatId": "not-a-chat-id"} {
+		if err := db.Where("key = ?", key).Delete(&model.Setting{}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Create(&model.Setting{Key: key, Value: value}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		if err := locale.InitLocalizer(os.DirFS("../.."), botTestLang{}); err != nil {
+			t.Errorf("restore localizer: %v", err)
+		}
+	})
+
+	if err := tb.Start(fstest.MapFS{}); err == nil {
+		t.Fatal("Start accepted an invalid Admin Chat ID")
+	}
+	if !tb.IsRunning() {
+		t.Fatal("an invalid Admin Chat ID stopped the running bot")
 	}
 }

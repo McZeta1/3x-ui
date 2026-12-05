@@ -16,6 +16,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service/discord"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service/email"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service/panel"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/service/tgbot"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/session"
 
 	"github.com/gin-gonic/gin"
@@ -157,6 +158,10 @@ func (a *SettingController) updateSetting(c *gin.Context) {
 				return
 			}
 		}
+	}
+	if err := tgbot.ValidateAdminChats(allSetting.TgBotChatId); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), err)
+		return
 	}
 	err := a.settingService.UpdateAllSetting(allSetting, service.SecretClears{
 		TgBotToken:       form.ClearTgBotToken,
@@ -353,8 +358,8 @@ func (a *SettingController) testTgBot(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "pages.settings.tgBotNotEnabled"), errors.New("telegram bot disabled"))
 		return
 	}
-	// Import tgbot package would create a circular dependency, so we call
-	// the test through the global function registered at startup.
+	// The live bot instance is wired in at startup, so the test goes through
+	// the registered hook instead of building a second receiver here.
 	if testTgFunc != nil {
 		if err := testTgFunc(); err != nil {
 			jsonMsg(c, I18nWeb(c, "pages.settings.tgTestFailed")+": "+err.Error(), err)
