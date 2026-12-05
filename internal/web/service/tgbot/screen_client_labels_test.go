@@ -1,6 +1,7 @@
 package tgbot
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -26,5 +27,30 @@ func TestClientCardUsesRussianLabels(t *testing.T) {
 	link := tb.I18nBot("tgbot.messages.subURL", "URL==https://example.test/sub/x")
 	if !strings.Contains(link, "Ссылка") || strings.Contains(link, "Subscription") {
 		t.Errorf("subscription line = %q, want the Russian label", link)
+	}
+}
+
+// An account listed as an admin gets the panel, not the client card; this is the
+// UI half of the Admin Chat ID wiring.
+func TestAdminStartRendersAdminMenu(t *testing.T) {
+	tb, _ := newScreenTgbot(t, false)
+	localizeWithRealBundle(t)
+	initReportDB(t)
+	setTestAdmins(t, 4242)
+
+	tb.screenHome(4242, 4242, screenSendNew)
+
+	sc, ok := tb.screens().get(4242)
+	if !ok {
+		t.Fatal("the admin start drew no screen")
+	}
+	if sc.kind != "main" {
+		t.Fatalf("screen kind = %q, want the admin menu", sc.kind)
+	}
+	markup, _ := json.Marshal(sc.markup)
+	for _, want := range []string{"cat:server", "cat:clients", "cat:traffic", "cat:maintenance"} {
+		if !strings.Contains(string(markup), want) {
+			t.Errorf("admin menu lacks %s: %s", want, markup)
+		}
 	}
 }
