@@ -2912,8 +2912,8 @@
       "guideLinux": "🐧 Linux",
       "subscription": "📡 Подписка",
       "myDevices": "📱 Мои устройства",
-      "deleteDevice": "🗑 Удалить",
-      "confirmDeleteDevice": "🗑 Удалить устройство"
+      "deleteDevice": "🗑️ Удалить",
+      "confirmDeleteDevice": "🗑️ Удалить устройство"
     },
     "answers": {
       "broadcastStarted": "🚀 Рассылка запущена.",

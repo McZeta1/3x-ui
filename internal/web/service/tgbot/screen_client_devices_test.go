@@ -60,7 +60,7 @@ func TestClientCanListAndDeleteOwnDevice(t *testing.T) {
 			}
 		}
 	}
-	if want := "🗑 Удалить " + clientDeviceLabel(service.ClientHwidInfo{DeviceModel: "Pixel 7", DeviceOS: "Android", OsVersion: "14", UserAgent: "Happ/1.2.0 (Android)"}); deleteLabel != want {
+	if want := tb.I18nBot("tgbot.buttons.deleteDevice") + " " + clientDeviceLabel(service.ClientHwidInfo{DeviceModel: "Pixel 7", DeviceOS: "Android", OsVersion: "14", UserAgent: "Happ/1.2.0 (Android)"}); deleteLabel != want {
 		t.Errorf("delete button = %q, want %q", deleteLabel, want)
 	}
 
