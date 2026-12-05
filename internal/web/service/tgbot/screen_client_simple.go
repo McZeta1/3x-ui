@@ -63,7 +63,7 @@ func (t *Tgbot) clientSubscriptionSummary(traffic *xray.ClientTraffic) string {
 		body.WriteString(t.I18nBot("tgbot.messages.trafficTotal",
 			"Used=="+used, "Total=="+common.FormatTraffic(traffic.Total)))
 	} else {
-		body.WriteString(t.I18nBot("tgbot.messages.traffic", "Used=="+used))
+		body.WriteString(t.I18nBot("tgbot.messages.trafficUsed", "Used=="+used))
 	}
 	return body.String()
 }

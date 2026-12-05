@@ -2750,7 +2750,7 @@
       "serverMemory": "📋 RAM: {{ .Current }}/{{ .Total }}\r\n",
       "tcpCount": "🔹 TCP: {{ .Count }}\r\n",
       "udpCount": "🔸 UDP: {{ .Count }}\r\n",
-      "traffic": "📊 Трафик: ↑↓{{ .Used }}\r\n",
+      "traffic": "📊 Трафик: {{ .Total }} (↑{{ .Upload }},↓{{ .Download }})\r\n",
       "xrayStatus": "ℹ️ Статус: {{ .State }}\r\n",
       "username": "👤 Имя пользователя: {{ .Username }}\r\n",
       "reason": "❗️ Причина: {{ .Reason }}\r\n",
@@ -2843,7 +2843,8 @@
       "subscriptionActive": "💡 Подписка активна\r\n",
       "subscriptionInactive": "💡 Подписка неактивна\r\n",
       "devicesCountUnlimited": "📱 Занято устройств: {{ .Used }}\r\n",
-      "deviceApp": "Приложение: {{ .App }}\r\n"
+      "deviceApp": "Приложение: {{ .App }}\r\n",
+      "trafficUsed": "📊 Трафик: ↑↓{{ .Used }}\r\n"
     },
     "buttons": {
       "closeKeyboard": "❌ Закрыть клавиатуру",

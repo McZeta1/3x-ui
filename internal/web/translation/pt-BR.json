@@ -2843,7 +2843,8 @@
       "subscriptionActive": "💡 Subscription active\r\n",
       "subscriptionInactive": "💡 Subscription inactive\r\n",
       "devicesCountUnlimited": "📱 Devices used: {{ .Used }}\r\n",
-      "deviceApp": "App: {{ .App }}\r\n"
+      "deviceApp": "App: {{ .App }}\r\n",
+      "trafficUsed": "📊 Traffic: ↑↓{{ .Used }}\r\n"
     },
     "buttons": {
       "closeKeyboard": "❌ Fechar teclado",

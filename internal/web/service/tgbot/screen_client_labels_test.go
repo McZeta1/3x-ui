@@ -21,6 +21,9 @@ func TestClientCardUsesRussianLabels(t *testing.T) {
 	if strings.Contains(card, "Активен:") {
 		t.Errorf("active card still says the old label: %q", card)
 	}
+	if strings.Contains(card, "<no value>") {
+		t.Errorf("active card contains an unrendered template value: %q", card)
+	}
 	if got := tb.backRow()[0].Text; got != "⬅️ Назад" {
 		t.Errorf("back button = %q, want Russian", got)
 	}
@@ -46,6 +49,12 @@ func TestAdminStartRendersAdminMenu(t *testing.T) {
 	}
 	if sc.kind != "main" {
 		t.Fatalf("screen kind = %q, want the admin menu", sc.kind)
+	}
+	if strings.Contains(sc.text, "<no value>") {
+		t.Errorf("admin menu contains an unrendered template value: %q", sc.text)
+	}
+	if !strings.Contains(sc.text, "Трафик") {
+		t.Errorf("admin menu has no traffic line: %q", sc.text)
 	}
 	markup, _ := json.Marshal(sc.markup)
 	for _, want := range []string{"cat:server", "cat:clients", "cat:traffic", "cat:maintenance"} {
