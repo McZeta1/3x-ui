@@ -3,6 +3,7 @@ package tgbot
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"html"
 	"io/fs"
@@ -325,9 +326,12 @@ func (t *Tgbot) Start(i18nFS fs.FS) error {
 
 	// Get Telegram bot token
 	tgBotToken, err := t.settingService.GetTgBotToken()
-	if err != nil || tgBotToken == "" {
+	if err != nil {
 		logger.Warning("Failed to get Telegram bot token:", err)
 		return err
+	}
+	if strings.TrimSpace(tgBotToken) == "" {
+		return errors.New("telegram bot token is empty")
 	}
 
 	// Get Telegram bot chat ID(s)

@@ -191,7 +191,9 @@ func (a *SettingController) updateSetting(c *gin.Context) {
 				oldTgChatId != allSetting.TgBotChatId ||
 				oldTgAPIServer != allSetting.TgBotAPIServer))
 		if tgChanged {
-			reloadTgbotFunc()
+			if reloadErr := reloadTgbotFunc(); reloadErr != nil {
+				err = reloadErr
+			}
 		}
 	}
 	if err == nil && reloadDiscordFunc != nil {
@@ -414,9 +416,9 @@ var testTgFunc func() error
 func SetTestTgFunc(fn func() error) { testTgFunc = fn }
 
 // reloadTgbotFunc is wired from the web layer; importing tgbot here would be a circular dependency.
-var reloadTgbotFunc func()
+var reloadTgbotFunc func() error
 
-func SetReloadTgbotFunc(fn func()) { reloadTgbotFunc = fn }
+func SetReloadTgbotFunc(fn func() error) { reloadTgbotFunc = fn }
 
 // emailService is set from web layer.
 var emailService *email.EmailService

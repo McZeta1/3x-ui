@@ -745,26 +745,29 @@ func (s *Server) start(restartXray bool, startTgBot bool) (err error) {
 		}, nil
 	})
 
-	controller.SetReloadTgbotFunc(func() {
+	controller.SetReloadTgbotFunc(func() error {
 		enabled, err := s.settingService.GetTgbotEnabled()
-		if err != nil || !enabled {
+		if err != nil {
+			return err
+		}
+		if !enabled {
 			if s.tgbotService.IsRunning() {
 				s.tgbotService.Stop()
 			}
 			if s.bus != nil {
 				s.bus.Unsubscribe("tg-notifier")
 			}
-			return
+			return nil
 		}
-		// Start() stops any previous receiver first, so it is safe whether or not the bot is already running.
 		tgBot := s.tgbotService.NewTgbot()
 		if startErr := tgBot.Start(i18nFS); startErr != nil {
 			logger.Warning("reload Telegram bot failed:", startErr)
-			return
+			return startErr
 		}
 		if s.bus != nil {
 			s.bus.Subscribe("tg-notifier", s.tgbotService.HandleEvent)
 		}
+		return nil
 	})
 
 	s.startTask(restartXray, loc)
