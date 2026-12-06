@@ -3,6 +3,16 @@
   "branch": "feat/v2-3.12.0",
   "builds": [
     {
+      "commit": "a49377aa886a612a70969e0d7b62b34b708b9d2f",
+      "sourceCommit": "6a1172beb1d7bee1a28fa975bde74efae74e2db9",
+      "version": "3.12.0",
+      "message": "fix(panel): make update backups consistent and visible",
+      "builtAt": "2026-12-06T16:46:31Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "a02472d6981d40fd446aab881b77951a5e4732d9411d775febe214438b119123",
+      "size": 28980026
+    },
+    {
       "commit": "0e81d0918dea24e99780aacbfd7b9a65a0f0f785",
       "sourceCommit": "873f02480265dda670196ebf656a9b027cdedef5",
       "version": "3.12.0",
