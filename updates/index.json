@@ -3,6 +3,16 @@
   "branch": "feat/v2-3.12.0",
   "builds": [
     {
+      "commit": "5a3f5176f5c24dd2d412c9fb6663e217618957a4",
+      "sourceCommit": "0c6a7081365fe48d1e7f7ff1a8ed00b3468e8930",
+      "version": "3.12.0",
+      "message": "perf(panel): cache the official update check",
+      "builtAt": "2026-12-06T16:52:42Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "53c81fd5e326067f7028e0cf4d551eca2e6de37e06a0c163959deb96605a8256",
+      "size": 28985943
+    },
+    {
       "commit": "6bd6c79df5de7a84669b648b8d7fd322e1278129",
       "sourceCommit": "b1b503a0357258914181ede4a84192a87a4279cc",
       "version": "3.12.0",
