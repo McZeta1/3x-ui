@@ -3,6 +3,16 @@
   "branch": "feat/v2-3.12.0",
   "builds": [
     {
+      "commit": "7a757bed0e82dc57dc7f77a185371dff079b7e4e",
+      "sourceCommit": "366639afa47cfd175771d8c86af49322650b1537",
+      "version": "3.12.0",
+      "message": "feat(panel): re-exec the updated binary in place",
+      "builtAt": "2026-12-06T16:49:17Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "246152557f9d64e84185f7bedff3e70925d95fe323dbbeceeef373c13dc403af",
+      "size": 28986441
+    },
+    {
       "commit": "a49377aa886a612a70969e0d7b62b34b708b9d2f",
       "sourceCommit": "6a1172beb1d7bee1a28fa975bde74efae74e2db9",
       "version": "3.12.0",
