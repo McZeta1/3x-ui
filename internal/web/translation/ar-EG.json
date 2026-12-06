@@ -222,7 +222,7 @@
       "panelUpdateDialogDesc": "ده هيحدث 3X-UI للإصدار #version# وهيعيد تشغيل البانل.",
       "panelUpdateStartedPopover": "بدأ تحديث البانل",
       "panelUpdateFailedTitle": "فشل تحديث البانل",
-      "panelUpdateFailedDesc": "لم يكتمل التحديث بنجاح. تحقق من سجلات الخادم، أو نفّذ الأمر «x-ui update» من سطر الأوامر.",
+      "panelUpdateFailedDesc": "The update did not finish successfully. Check the panel logs, then retry or restore the previous build.",
       "panelUpdateUnknownTitle": "تعذّر التأكد من اكتمال التحديث",
       "panelUpdateUnknownDesc": "لم تُبلغ اللوحة بنتيجة في الوقت المحدد. أعد تحميل الصفحة للتحقق من الإصدار الحالي، أو تحقق من سجلات الخادم.",
       "geofileUpdateDialog": "هل تريد حقًا تحديث ملف الجغرافيا؟",
@@ -307,7 +307,8 @@
       "rollbackPanel": "Restore previous",
       "rollbackDialog": "Restore the previous panel build?",
       "rollbackDialogDesc": "The panel will create a backup and restart. The build you are leaving becomes the new previous build.",
-      "repoUnavailable": "Could not read the update repository. Check the panel logs and network access."
+      "repoUnavailable": "Could not read the update repository. Check the panel logs and network access.",
+      "backupDir": "Folder: {{dir}}"
     },
     "inbounds": {
       "totalDownUp": "إجمالي المرسل/المستقبل",

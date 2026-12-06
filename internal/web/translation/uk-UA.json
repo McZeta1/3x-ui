@@ -222,7 +222,7 @@
       "panelUpdateDialogDesc": "Це оновить 3X-UI до #version# та перезапустить сервіс панелі.",
       "panelUpdateStartedPopover": "Розпочато оновлення панелі",
       "panelUpdateFailedTitle": "Не вдалося оновити панель",
-      "panelUpdateFailedDesc": "Оновлення не завершилося успішно. Перевірте журнали сервера або виконайте 'x-ui update' у командному рядку.",
+      "panelUpdateFailedDesc": "The update did not finish successfully. Check the panel logs, then retry or restore the previous build.",
       "panelUpdateUnknownTitle": "Не вдалося підтвердити завершення оновлення",
       "panelUpdateUnknownDesc": "Панель не повідомила результат вчасно. Перезавантажте сторінку, щоб перевірити поточну версію, або перевірте журнали сервера.",
       "geofileUpdateDialog": "Ви дійсно хочете оновити геофайл?",
@@ -307,7 +307,8 @@
       "rollbackPanel": "Restore previous",
       "rollbackDialog": "Restore the previous panel build?",
       "rollbackDialogDesc": "The panel will create a backup and restart. The build you are leaving becomes the new previous build.",
-      "repoUnavailable": "Could not read the update repository. Check the panel logs and network access."
+      "repoUnavailable": "Could not read the update repository. Check the panel logs and network access.",
+      "backupDir": "Folder: {{dir}}"
     },
     "inbounds": {
       "totalDownUp": "Всього надісланих/отриманих",

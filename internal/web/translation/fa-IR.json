@@ -222,7 +222,7 @@
       "panelUpdateDialogDesc": "این 3X-UI را به نسخه #version# به‌روزرسانی کرده و سرویس پنل را مجدداً راه‌اندازی می‌کند.",
       "panelUpdateStartedPopover": "به‌روزرسانی پنل آغاز شد",
       "panelUpdateFailedTitle": "به‌روزرسانی پنل ناموفق بود",
-      "panelUpdateFailedDesc": "به‌روزرسانی با موفقیت به پایان نرسید. گزارش‌های سرور را بررسی کنید یا دستور «x-ui update» را از خط فرمان اجرا کنید.",
+      "panelUpdateFailedDesc": "The update did not finish successfully. Check the panel logs, then retry or restore the previous build.",
       "panelUpdateUnknownTitle": "تأیید نشد که به‌روزرسانی به پایان رسیده باشد",
       "panelUpdateUnknownDesc": "پنل به‌موقع نتیجه‌ای گزارش نکرد. صفحه را بارگذاری مجدد کنید تا نسخه فعلی را بررسی کنید یا گزارش‌های سرور را بررسی کنید.",
       "geofileUpdateDialog": "آیا واقعاً می‌خواهید فایل جغرافیایی را به‌روز کنید؟",
@@ -307,7 +307,8 @@
       "rollbackPanel": "Restore previous",
       "rollbackDialog": "Restore the previous panel build?",
       "rollbackDialogDesc": "The panel will create a backup and restart. The build you are leaving becomes the new previous build.",
-      "repoUnavailable": "Could not read the update repository. Check the panel logs and network access."
+      "repoUnavailable": "Could not read the update repository. Check the panel logs and network access.",
+      "backupDir": "Folder: {{dir}}"
     },
     "inbounds": {
       "totalDownUp": "دریافت/ارسال کل",

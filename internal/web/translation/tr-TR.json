@@ -222,7 +222,7 @@
       "panelUpdateDialogDesc": "Bu işlem 3X-UI'yi #version# sürümüne güncelleyecek ve panel servisini yeniden başlatacaktır.",
       "panelUpdateStartedPopover": "Panel güncellemesi başlatıldı",
       "panelUpdateFailedTitle": "Panel güncellemesi başarısız oldu",
-      "panelUpdateFailedDesc": "Güncelleme başarıyla tamamlanamadı. Sunucu günlüklerini kontrol edin veya komut satırından 'x-ui update' çalıştırın.",
+      "panelUpdateFailedDesc": "The update did not finish successfully. Check the panel logs, then retry or restore the previous build.",
       "panelUpdateUnknownTitle": "Güncellemenin tamamlandığı doğrulanamadı",
       "panelUpdateUnknownDesc": "Panel zamanında bir sonuç bildirmedi. Geçerli sürümü kontrol etmek için sayfayı yenileyin veya sunucu günlüklerini kontrol edin.",
       "geofileUpdateDialog": "Geofile'ı gerçekten güncellemek istiyor musunuz?",
@@ -307,7 +307,8 @@
       "rollbackPanel": "Restore previous",
       "rollbackDialog": "Restore the previous panel build?",
       "rollbackDialogDesc": "The panel will create a backup and restart. The build you are leaving becomes the new previous build.",
-      "repoUnavailable": "Could not read the update repository. Check the panel logs and network access."
+      "repoUnavailable": "Could not read the update repository. Check the panel logs and network access.",
+      "backupDir": "Folder: {{dir}}"
     },
     "inbounds": {
       "totalDownUp": "Toplam Gönderilen/Alınan",

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mhsanaei/3x-ui/v3/internal/database/dbtest"
 )
 
 func TestValidateRepoBuildRejectsTraversalAndBadChecksum(t *testing.T) {
@@ -49,9 +51,7 @@ func TestSameBuildCommitMatchesShortAndFullSHAs(t *testing.T) {
 func TestPanelBackupRotationKeepsNewestFive(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XUI_DB_FOLDER", dir)
-	if err := os.WriteFile(filepath.Join(dir, "x-ui.db"), []byte("database"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	dbtest.InitDB(t, filepath.Join(dir, "x-ui.db"))
 	for i := 0; i < panelBackupLimit+2; i++ {
 		if _, err := createPanelBackup("test"); err != nil {
 			t.Fatalf("create backup %d: %v", i, err)

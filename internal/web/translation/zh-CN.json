@@ -222,7 +222,7 @@
       "panelUpdateDialogDesc": "这将把 3X-UI 更新到 #version# 并重启面板服务。",
       "panelUpdateStartedPopover": "已开始更新面板",
       "panelUpdateFailedTitle": "面板更新失败",
-      "panelUpdateFailedDesc": "更新未成功完成。请检查服务器日志，或在命令行运行「x-ui update」。",
+      "panelUpdateFailedDesc": "The update did not finish successfully. Check the panel logs, then retry or restore the previous build.",
       "panelUpdateUnknownTitle": "无法确认更新是否已完成",
       "panelUpdateUnknownDesc": "面板未能及时返回结果。请刷新页面查看当前版本，或检查服务器日志。",
       "geofileUpdateDialog": "您确定要更新地理文件吗？",
@@ -307,7 +307,8 @@
       "rollbackPanel": "Restore previous",
       "rollbackDialog": "Restore the previous panel build?",
       "rollbackDialogDesc": "The panel will create a backup and restart. The build you are leaving becomes the new previous build.",
-      "repoUnavailable": "Could not read the update repository. Check the panel logs and network access."
+      "repoUnavailable": "Could not read the update repository. Check the panel logs and network access.",
+      "backupDir": "Folder: {{dir}}"
     },
     "inbounds": {
       "totalDownUp": "总上传 / 下载",

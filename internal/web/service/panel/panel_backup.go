@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/config"
+	"github.com/mhsanaei/3x-ui/v3/internal/database"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 )
 
 func panelBackupDir() string {
@@ -70,6 +72,17 @@ func createPanelBackup(reason string) (PanelBackup, error) {
 	if err := writeEntry("", "backup-info.txt", nil, []byte("created="+now.Format(time.RFC3339)+"\nreason="+reason+"\n")); err != nil {
 		return PanelBackup{}, err
 	}
+	dbData, err := (&service.ServerService{}).GetDb()
+	if err != nil {
+		return PanelBackup{}, fmt.Errorf("database backup: %w", err)
+	}
+	dbName := "x-ui.db"
+	if database.IsPostgres() {
+		dbName = "x-ui.dump"
+	}
+	if err := writeEntry("", "database/"+dbName, nil, dbData); err != nil {
+		return PanelBackup{}, err
+	}
 	root := config.GetDBFolderPath()
 	err = filepath.WalkDir(root, func(path string, d os.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -94,6 +107,12 @@ func createPanelBackup(reason string) (PanelBackup, error) {
 		rel, err := filepath.Rel(root, path)
 		if err != nil {
 			return err
+		}
+		// The database entry above is a consistent copy; skip the live SQLite
+		// files and their WAL sidecars.
+		switch filepath.Base(rel) {
+		case "x-ui.db", "x-ui.db-wal", "x-ui.db-shm", "x-ui.dump":
+			return nil
 		}
 		return writeEntry(path, filepath.ToSlash(rel), info, nil)
 	})

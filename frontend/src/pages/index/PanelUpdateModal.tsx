@@ -244,6 +244,9 @@ export default function PanelUpdateModal({ open, info, onClose, onBusy }: PanelU
                   </Tag>
                 </Tooltip>
               </div>
+              <div className="version-list-item">
+                <span>{t('pages.index.backupDir', { dir: repo.backupDir })}</span>
+              </div>
             </div>
 
             <div className="repo-builds">
