@@ -32,12 +32,15 @@ type PanelService struct{}
 // On the dev channel the version fields carry a "dev+<sha>" label and the commit
 // fields hold the short SHAs that drive the update-available decision.
 type PanelUpdateInfo struct {
-	Channel         string `json:"channel"`
-	CurrentVersion  string `json:"currentVersion"`
-	LatestVersion   string `json:"latestVersion"`
-	CurrentCommit   string `json:"currentCommit,omitempty"`
-	LatestCommit    string `json:"latestCommit,omitempty"`
-	UpdateAvailable bool   `json:"updateAvailable"`
+	Channel                 string          `json:"channel"`
+	CurrentVersion          string          `json:"currentVersion"`
+	LatestVersion           string          `json:"latestVersion"`
+	CurrentCommit           string          `json:"currentCommit,omitempty"`
+	LatestCommit            string          `json:"latestCommit,omitempty"`
+	UpdateAvailable         bool            `json:"updateAvailable"`
+	OfficialUpdateAvailable bool            `json:"officialUpdateAvailable"`
+	Repo                    *RepoUpdateInfo `json:"repo,omitempty"`
+	RepoError               string          `json:"repoError,omitempty"`
 }
 
 const (
@@ -139,11 +142,13 @@ func (s *PanelService) GetUpdateInfo() (*PanelUpdateInfo, error) {
 		return nil, err
 	}
 	current := config.GetBaseVersion()
+	available := isNewerVersion(latest, current)
 	return &PanelUpdateInfo{
-		Channel:         "stable",
-		CurrentVersion:  current,
-		LatestVersion:   latest,
-		UpdateAvailable: isNewerVersion(latest, current),
+		Channel:                 "stable",
+		CurrentVersion:          current,
+		LatestVersion:           latest,
+		UpdateAvailable:         available,
+		OfficialUpdateAvailable: available,
 	}, nil
 }
 
@@ -169,13 +174,15 @@ func getDevUpdateInfo() (*PanelUpdateInfo, error) {
 		return nil, fmt.Errorf("dev release commit is unknown")
 	}
 	currentCommit := config.GetBuildCommit()
+	available := !commitsEqual(currentCommit, latestCommit)
 	return &PanelUpdateInfo{
-		Channel:         "dev",
-		CurrentVersion:  config.GetPanelVersion(),
-		CurrentCommit:   shortCommit(currentCommit),
-		LatestCommit:    shortCommit(latestCommit),
-		LatestVersion:   "dev+" + shortCommit(latestCommit),
-		UpdateAvailable: !commitsEqual(currentCommit, latestCommit),
+		Channel:                 "dev",
+		CurrentVersion:          config.GetPanelVersion(),
+		CurrentCommit:           shortCommit(currentCommit),
+		LatestCommit:            shortCommit(latestCommit),
+		LatestVersion:           "dev+" + shortCommit(latestCommit),
+		UpdateAvailable:         available,
+		OfficialUpdateAvailable: available,
 	}, nil
 }
 

@@ -17,7 +17,6 @@ import {
 } from '@ant-design/icons';
 
 import { formatPanelVersion } from '@/lib/panel-version';
-import { activateOnKey } from '@/utils/a11y';
 import type { Status } from '@/models/status';
 
 interface OverviewActionBarProps {
@@ -25,8 +24,8 @@ interface OverviewActionBarProps {
   isMobile: boolean;
   accessLogEnable: boolean;
   panelVersion: string;
-  latestVersion: string;
-  updateAvailable: boolean;
+  officialVersion: string;
+  officialUpdateAvailable: boolean;
   onStopXray: () => void | Promise<void>;
   onRestartXray: () => void;
   onOpenLogs: () => void;
@@ -62,8 +61,8 @@ export default function OverviewActionBar({
   isMobile,
   accessLogEnable,
   panelVersion,
-  latestVersion,
-  updateAvailable,
+  officialVersion,
+  officialUpdateAvailable,
   onStopXray,
   onRestartXray,
   onOpenLogs,
@@ -198,25 +197,27 @@ export default function OverviewActionBar({
         </Tooltip>
       ) : null}
 
-      {updateAvailable ? (
-        <Tag
-          className="ov-update-tag"
-          color="warning"
-          icon={<CloudDownloadOutlined aria-hidden />}
-          role="button"
-          tabIndex={0}
-          onClick={onOpenPanelUpdate}
-          onKeyDown={activateOnKey(onOpenPanelUpdate)}
+      {officialUpdateAvailable && (
+        <Tooltip
+          title={t('pages.index.officialUpdateNotice', {
+            version: formatPanelVersion(officialVersion),
+          })}
         >
-          {`${t('update')} ${formatPanelVersion(latestVersion)}`}
-        </Tag>
-      ) : (
-        <Tooltip title={t('pages.index.updatePanel')}>
-          <button type="button" className="ov-panel-version ov-mono" onClick={onOpenPanelUpdate}>
-            {formatPanelVersion(panelVersion)}
-          </button>
+          <Tag
+            className="ov-update-tag"
+            color="warning"
+            icon={<CloudDownloadOutlined aria-hidden />}
+          >
+            {`${t('pages.index.officialUpdate')} ${formatPanelVersion(officialVersion)}`}
+          </Tag>
         </Tooltip>
       )}
+
+      <Tooltip title={t('pages.index.updatePanel')}>
+        <button type="button" className="ov-panel-version ov-mono" onClick={onOpenPanelUpdate}>
+          {formatPanelVersion(panelVersion)}
+        </button>
+      </Tooltip>
 
       <div className="ov-bar-actions">
         {actionGroups.map((group, groupIndex) => (

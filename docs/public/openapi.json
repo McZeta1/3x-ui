@@ -8258,7 +8258,7 @@
         "tags": [
           "Server"
         ],
-        "summary": "Check whether a newer 3x-ui release is available on GitHub.",
+        "summary": "Check the official 3x-ui release and the custom fork branches/builds available for this panel.",
         "operationId": "get_panel_api_server_getPanelUpdateInfo",
         "responses": {
           "200": {
@@ -8839,7 +8839,7 @@
         "tags": [
           "Server"
         ],
-        "summary": "Self-update the panel to the latest version. The server restarts on success. Bearer-token callers need admin or node-admin scope.",
+        "summary": "Install a published custom build and restart the panel, restore the previous build, or run the legacy official updater. Bearer-token callers need admin or node-admin scope.",
         "operationId": "post_panel_api_server_updatePanel",
         "requestBody": {
           "required": false,
@@ -8848,9 +8848,21 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "branch": {
+                    "type": "string",
+                    "description": "Custom repository branch whose build should be installed."
+                  },
+                  "commit": {
+                    "type": "string",
+                    "description": "Build commit to install; omit for the latest build on the branch."
+                  },
+                  "action": {
+                    "type": "string",
+                    "description": "Set to \"rollback\" to restore the previous installed build."
+                  },
                   "dev": {
                     "type": "boolean",
-                    "description": "Override this run's channel. Omit to use the panel's configured channel."
+                    "description": "Legacy official-updater channel override when no branch, commit, or action is sent."
                   }
                 }
               }

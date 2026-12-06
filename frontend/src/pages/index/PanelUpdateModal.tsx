@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Button, Modal, Switch, Tag } from 'antd';
-import { CloudDownloadOutlined } from '@ant-design/icons';
+import { Alert, Button, Empty, Modal, Radio, Select, Space, Tag, Tooltip } from 'antd';
+import { CloudDownloadOutlined, RollbackOutlined } from '@ant-design/icons';
 
 import { HttpUtil, PromiseUtil } from '@/utils';
 import { formatPanelVersion } from '@/lib/panel-version';
@@ -10,6 +10,35 @@ import './PanelUpdateModal.css';
 
 type UpdateOutcome = 'success' | 'failed' | 'timeout';
 
+export interface RepoBuild {
+  commit: string;
+  sourceCommit?: string;
+  version: string;
+  message?: string;
+  builtAt?: string;
+  archive: string;
+  sha256: string;
+  size?: number;
+}
+
+export interface RepoUpdateInfo {
+  repo: string;
+  currentBranch: string;
+  currentCommit: string;
+  currentVersion: string;
+  selectedBranch: string;
+  branches: string[];
+  builds: RepoBuild[];
+  latest?: RepoBuild;
+  updateAvailable: boolean;
+  previous?: { version: string; commit: string; branch: string };
+  rollbackAvailable: boolean;
+  backups: { name: string; size: number; createdAt: number }[];
+  backupLimit: number;
+  backupDir: string;
+  warnings?: string[];
+}
+
 export interface PanelUpdateInfo {
   channel?: string;
   currentVersion: string;
@@ -17,6 +46,9 @@ export interface PanelUpdateInfo {
   currentCommit?: string;
   latestCommit?: string;
   updateAvailable: boolean;
+  officialUpdateAvailable?: boolean;
+  repo?: RepoUpdateInfo;
+  repoError?: string;
 }
 
 interface BusyEvent {
@@ -27,25 +59,38 @@ interface BusyEvent {
 interface PanelUpdateModalProps {
   open: boolean;
   info: PanelUpdateInfo;
-  devChannelEnable?: boolean;
-  onChannelChange?: (dev: boolean) => void | Promise<void>;
   onClose: () => void;
   onBusy: (e: BusyEvent) => void;
 }
 
-export default function PanelUpdateModal({
-  open,
-  info,
-  devChannelEnable,
-  onChannelChange,
-  onClose,
-  onBusy,
-}: PanelUpdateModalProps) {
+function buildIdentity(build: RepoBuild): string {
+  return build.sourceCommit || build.commit;
+}
+
+function isInstalled(build: RepoBuild, current: string): boolean {
+  if (!current) return false;
+  const identity = buildIdentity(build);
+  return identity.startsWith(current) || current.startsWith(identity);
+}
+
+export default function PanelUpdateModal({ open, info, onClose, onBusy }: PanelUpdateModalProps) {
   const { t } = useTranslation();
   const [modal, contextHolder] = Modal.useModal();
-  const [channelBusy, setChannelBusy] = useState(false);
+  const [repo, setRepo] = useState<RepoUpdateInfo | undefined>(info.repo);
+  const [loading, setLoading] = useState(false);
+  const [selectedCommit, setSelectedCommit] = useState(
+    info.repo?.latest?.commit || info.repo?.currentCommit || '',
+  );
 
-  const isDev = info.channel === 'dev';
+  const current = repo?.currentCommit ?? '';
+  const latest = repo?.latest;
+  const latestIsCurrent = !!latest && isInstalled(latest, current);
+  const updateAvailable = !!latest && !latestIsCurrent;
+  const selectedBuild = useMemo(
+    () => repo?.builds.find((build) => build.commit === selectedCommit),
+    [repo, selectedCommit],
+  );
+  const canInstallSelected = !!selectedBuild && !isInstalled(selectedBuild, current);
 
   async function pollUpdateStatus(expectedRunId: string): Promise<UpdateOutcome> {
     await PromiseUtil.sleep(5000);
@@ -70,22 +115,11 @@ export default function PanelUpdateModal({
     return 'timeout';
   }
 
-  async function handleChannel(checked: boolean) {
-    if (!onChannelChange) return;
-    setChannelBusy(true);
-    try {
-      await onChannelChange(checked);
-    } finally {
-      setChannelBusy(false);
-    }
-  }
-
-  async function runPanelUpdate() {
-    const baseTip = t('pages.index.dontRefresh');
-    const tip = info.latestVersion ? `${baseTip} (${info.latestVersion})` : baseTip;
+  async function runPanelUpdate(payload: Record<string, string>) {
+    const tip = t('pages.index.dontRefresh');
     onClose();
     onBusy({ busy: true, tip });
-    const result = await HttpUtil.post<{ runId: string }>('/panel/api/server/updatePanel');
+    const result = await HttpUtil.post<{ runId: string }>('/panel/api/server/updatePanel', payload);
     if (!result?.success) {
       onBusy({ busy: false });
       return;
@@ -113,93 +147,162 @@ export default function PanelUpdateModal({
     });
   }
 
-  function updatePanel() {
+  function confirmUpdate(build: RepoBuild) {
     modal.confirm({
       title: t('pages.index.panelUpdateDialog'),
       content: t('pages.index.panelUpdateDialogDesc').replace(
         '#version#',
-        info.latestVersion || '',
+        `${build.version} (${buildIdentity(build).slice(0, 7)})`,
       ),
       okText: t('confirm'),
       cancelText: t('cancel'),
       onOk: () => {
-        void runPanelUpdate();
+        void runPanelUpdate({ branch: repo?.selectedBranch ?? '', commit: build.commit });
       },
     });
   }
+
+  function confirmRollback() {
+    modal.confirm({
+      title: t('pages.index.rollbackDialog'),
+      content: t('pages.index.rollbackDialogDesc'),
+      okText: t('confirm'),
+      cancelText: t('cancel'),
+      okButtonProps: { danger: true },
+      onOk: () => {
+        void runPanelUpdate({ action: 'rollback' });
+      },
+    });
+  }
+
+  async function changeBranch(branch: string) {
+    setLoading(true);
+    try {
+      const msg = await HttpUtil.get<PanelUpdateInfo>(
+        `/panel/api/server/getPanelUpdateInfo?branch=${encodeURIComponent(branch)}`,
+      );
+      if (msg?.success && msg.obj?.repo) {
+        setRepo(msg.obj.repo);
+        setSelectedCommit(msg.obj.repo.latest?.commit || msg.obj.repo.currentCommit || '');
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const officialAvailable = !!(info.officialUpdateAvailable ?? info.updateAvailable);
+  const warnings = [...(info.repoError ? [info.repoError] : []), ...(repo?.warnings ?? [])];
 
   return (
     <>
       {contextHolder}
       <Modal open={open} title={t('pages.index.updatePanel')} footer={null} onCancel={onClose}>
-        {info.updateAvailable && (
-          <Alert
-            type="warning"
-            className="mb-12"
-            title={t('pages.index.panelUpdateDesc')}
-            showIcon
-          />
-        )}
-
-        <div className="version-list">
-          <div className="version-list-item">
-            <span>{t('pages.index.devChannel')}</span>
-            <Switch
-              aria-label={t('pages.index.devChannel')}
-              checked={!!devChannelEnable}
-              loading={channelBusy}
-              onChange={handleChannel}
-            />
-          </div>
-        </div>
-
-        {devChannelEnable && (
+        {officialAvailable && (
           <Alert
             type="info"
             className="mb-12"
-            title={t('pages.index.devChannelWarning')}
             showIcon
+            title={t('pages.index.officialUpdateNotice', {
+              version: formatPanelVersion(info.latestVersion),
+            })}
           />
         )}
 
-        <div className="version-list">
-          <div className="version-list-item">
-            <span>
-              {isDev ? t('pages.index.currentCommit') : t('pages.index.currentPanelVersion')}
-            </span>
-            {isDev ? (
-              <Tag color="green">{info.currentCommit || '?'}</Tag>
-            ) : (
-              <Tag color="green">
-                {formatPanelVersion(window.X_UI_CUR_VER || info.currentVersion) || '?'}
-              </Tag>
-            )}
-          </div>
-          {info.updateAvailable ? (
-            <div className="version-list-item">
-              <span>
-                {isDev ? t('pages.index.latestCommit') : t('pages.index.latestPanelVersion')}
-              </span>
-              <Tag color="purple">{(isDev ? info.latestCommit : info.latestVersion) || '-'}</Tag>
-            </div>
-          ) : (
-            <div className="version-list-item">
-              <span>{t('pages.index.panelUpToDate')}</span>
-              <Tag color="green">{t('pages.index.panelUpToDate')}</Tag>
-            </div>
-          )}
-        </div>
+        {warnings.map((warning) => (
+          <Alert key={warning} type="warning" className="mb-12" showIcon title={warning} />
+        ))}
 
-        <div className="actions-row">
-          <Button
-            type="primary"
-            disabled={!info.updateAvailable}
-            onClick={updatePanel}
-            icon={<CloudDownloadOutlined aria-hidden />}
-          >
-            {t('pages.index.updatePanel')}
-          </Button>
-        </div>
+        {!repo ? (
+          <Alert type="warning" showIcon title={t('pages.index.repoUnavailable')} />
+        ) : (
+          <>
+            <div className="version-list">
+              <div className="version-list-item">
+                <span>{t('pages.index.branch')}</span>
+                <Select
+                  aria-label={t('pages.index.branch')}
+                  value={repo.selectedBranch}
+                  loading={loading}
+                  disabled={loading}
+                  style={{ minWidth: 220 }}
+                  options={repo.branches.map((branch) => ({ value: branch, label: branch }))}
+                  onChange={(branch) => void changeBranch(branch)}
+                />
+              </div>
+              <div className="version-list-item">
+                <span>{t('pages.index.currentBuild')}</span>
+                <Tag color="green">
+                  {formatPanelVersion(repo.currentVersion)}
+                  {repo.currentCommit ? ` · ${repo.currentCommit.slice(0, 7)}` : ''}
+                </Tag>
+              </div>
+              <div className="version-list-item">
+                <span>{t('pages.index.backups')}</span>
+                <Tooltip title={repo.backupDir}>
+                  <Tag>
+                    {repo.backups.length} / {repo.backupLimit}
+                  </Tag>
+                </Tooltip>
+              </div>
+            </div>
+
+            <div className="repo-builds">
+              {repo.builds.length === 0 ? (
+                <Empty description={t('pages.index.noBuilds')} />
+              ) : (
+                <Radio.Group
+                  value={selectedCommit}
+                  onChange={(event) => setSelectedCommit(event.target.value as string)}
+                  style={{ width: '100%' }}
+                >
+                  <Space direction="vertical" style={{ width: '100%' }}>
+                    {repo.builds.map((build) => {
+                      const installed = isInstalled(build, repo.currentCommit);
+                      return (
+                        <Radio key={build.commit} value={build.commit} style={{ width: '100%' }}>
+                          <Space wrap>
+                            <Tag color={installed ? 'green' : 'default'}>
+                              {installed
+                                ? t('pages.index.currentBuild')
+                                : formatPanelVersion(build.version)}
+                            </Tag>
+                            <span className="ov-mono">{buildIdentity(build).slice(0, 7)}</span>
+                            {build.message && <span>{build.message}</span>}
+                          </Space>
+                        </Radio>
+                      );
+                    })}
+                  </Space>
+                </Radio.Group>
+              )}
+            </div>
+
+            <div className="actions-row">
+              <Button
+                disabled={!canInstallSelected}
+                onClick={() => selectedBuild && confirmUpdate(selectedBuild)}
+              >
+                {t('pages.index.installBuild')}
+              </Button>
+              <Button
+                type="primary"
+                icon={<CloudDownloadOutlined aria-hidden />}
+                disabled={!updateAvailable || !latest}
+                onClick={() => latest && confirmUpdate(latest)}
+              >
+                {t('pages.index.updateToLatest')}
+              </Button>
+              <Button
+                danger
+                icon={<RollbackOutlined aria-hidden />}
+                disabled={!repo.rollbackAvailable}
+                onClick={confirmRollback}
+              >
+                {t('pages.index.rollbackPanel')}
+              </Button>
+            </div>
+          </>
+        )}
       </Modal>
     </>
   );

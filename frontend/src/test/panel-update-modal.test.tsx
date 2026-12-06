@@ -8,6 +8,36 @@ import { renderWithProviders } from './test-utils';
 
 let restoreUseModal = () => {};
 
+const repo = {
+  repo: 'McZeta1/3x-ui',
+  currentBranch: 'feat/v2-3.12.0',
+  currentCommit: '1111111',
+  currentVersion: '3.12.0',
+  selectedBranch: 'feat/v2-3.12.0',
+  branches: ['main', 'feat/v2-3.12.0'],
+  builds: [
+    {
+      commit: '2222222',
+      sourceCommit: '2222222',
+      version: '3.12.0',
+      archive: 'updates/x-ui-linux-amd64.gz',
+      sha256: 'a'.repeat(64),
+    },
+  ],
+  latest: {
+    commit: '2222222',
+    sourceCommit: '2222222',
+    version: '3.12.0',
+    archive: 'updates/x-ui-linux-amd64.gz',
+    sha256: 'a'.repeat(64),
+  },
+  updateAvailable: true,
+  rollbackAvailable: true,
+  backups: [],
+  backupLimit: 5,
+  backupDir: '/etc/x-ui/backups',
+};
+
 describe('panel update modal', () => {
   afterEach(() => {
     restoreUseModal();
@@ -15,7 +45,7 @@ describe('panel update modal', () => {
     vi.mocked(HttpUtil.post).mockReset();
   });
 
-  it('lets the confirmation close before the update request finishes', () => {
+  it('closes the confirmation before the repo update request finishes', () => {
     const confirm = vi.fn();
     const useModal = vi.spyOn(Modal, 'useModal').mockReturnValue([
       {
@@ -33,30 +63,32 @@ describe('panel update modal', () => {
       <PanelUpdateModal
         open
         info={{
-          channel: 'dev',
-          currentVersion: 'dev+old',
-          latestVersion: 'dev+new',
-          currentCommit: 'old',
-          latestCommit: 'new',
+          channel: 'stable',
+          currentVersion: '3.12.0',
+          latestVersion: '3.13.0',
           updateAvailable: true,
+          officialUpdateAvailable: true,
+          repo,
         }}
-        devChannelEnable
         onClose={onClose}
         onBusy={onBusy}
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Update Panel/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Update to latest/ }));
     expect(confirm).toHaveBeenCalledOnce();
     const config = confirm.mock.calls[0]?.[0];
     if (!config?.onOk) throw new Error('Confirmation onOk handler was not registered');
 
     expect(config.onOk()).toBeUndefined();
     expect(onClose).toHaveBeenCalledOnce();
-    expect(HttpUtil.post).toHaveBeenCalledWith('/panel/api/server/updatePanel');
+    expect(HttpUtil.post).toHaveBeenCalledWith('/panel/api/server/updatePanel', {
+      branch: 'feat/v2-3.12.0',
+      commit: '2222222',
+    });
     expect(onBusy).toHaveBeenCalledWith({
       busy: true,
-      tip: 'Installation is in progress, please do not refresh this page (dev+new)',
+      tip: 'Installation is in progress, please do not refresh this page',
     });
   });
 });

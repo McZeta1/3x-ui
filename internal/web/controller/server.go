@@ -9,10 +9,10 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/config"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/netsafe"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/entity"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/global"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service/panel"
@@ -213,8 +213,17 @@ func (a *ServerController) getPanelUpdateInfo(c *gin.Context) {
 	info, err := a.panelService.GetUpdateInfo()
 	if err != nil {
 		logger.Debug("panel update check failed:", err)
-		c.JSON(http.StatusOK, entity.Msg{Success: false})
-		return
+		info = &panel.PanelUpdateInfo{
+			Channel:        "stable",
+			CurrentVersion: config.GetBaseVersion(),
+			LatestVersion:  config.GetBaseVersion(),
+		}
+	}
+	repo, repoErr := a.panelService.GetRepoUpdateInfo(c.Query("branch"))
+	if repoErr != nil {
+		info.RepoError = repoErr.Error()
+	} else {
+		info.Repo = repo
 	}
 	jsonObj(c, info, nil)
 }
@@ -234,9 +243,14 @@ func (a *ServerController) updatePanel(c *gin.Context) {
 	devParam := c.PostForm("dev")
 	var runID int64
 	var err error
-	if devParam == "" {
+	switch {
+	case c.PostForm("action") == "rollback":
+		runID, err = a.panelService.StartRepoRollback()
+	case c.PostForm("branch") != "" || c.PostForm("commit") != "":
+		runID, err = a.panelService.StartRepoUpdate(c.PostForm("branch"), c.PostForm("commit"))
+	case devParam == "":
 		runID, err = a.panelService.StartUpdate()
-	} else {
+	default:
 		dev, perr := strconv.ParseBool(devParam)
 		if perr != nil {
 			jsonMsg(c, "invalid data", perr)

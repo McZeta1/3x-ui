@@ -8,10 +8,10 @@ import { renderWithProviders } from './test-utils';
 
 const noop = () => {};
 
-// The "update available" Tag only had onClick: keyboard and screen-reader users
-// could neither reach nor press it (s-ui#1293).
-describe('OverviewActionBar update tag', () => {
-  it.each(['Enter', ' '])('opens the panel update from the keyboard (%j)', (key) => {
+// The official release notice is informational for a custom fork: it must not
+// become another update button, and the version button opens the repo updater.
+describe('OverviewActionBar official update notice', () => {
+  it('shows the official version without making it an update action', () => {
     const onOpenPanelUpdate = vi.fn();
     renderWithProviders(
       <OverviewActionBar
@@ -19,8 +19,8 @@ describe('OverviewActionBar update tag', () => {
         isMobile={false}
         accessLogEnable={false}
         panelVersion="v3.10.1"
-        latestVersion="v3.10.2"
-        updateAvailable
+        officialVersion="v3.10.2"
+        officialUpdateAvailable
         onStopXray={noop}
         onRestartXray={noop}
         onOpenLogs={noop}
@@ -35,10 +35,10 @@ describe('OverviewActionBar update tag', () => {
       />,
     );
 
-    const tag = screen.getByRole('button', { name: /3\.10\.2/ });
-    expect(tag.tabIndex).toBe(0);
-    fireEvent.keyDown(tag, { key });
+    expect(screen.getByText(/Official v3\.10\.2/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /3\.10\.2/ })).toBeNull();
 
+    fireEvent.click(screen.getByRole('button', { name: 'v3.10.1' }));
     expect(onOpenPanelUpdate).toHaveBeenCalledOnce();
   });
 });

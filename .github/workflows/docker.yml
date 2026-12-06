@@ -5,10 +5,8 @@ permissions:
   packages: write
 
 on:
+  # Images are built on demand only; automatic tag builds are disabled.
   workflow_dispatch:
-  push:
-    tags:
-      - "v*.*.*"
 
 jobs:
   build:

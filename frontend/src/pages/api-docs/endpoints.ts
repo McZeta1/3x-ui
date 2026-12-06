@@ -592,7 +592,8 @@ export const sections: readonly Section[] = [
       {
         method: 'GET',
         path: '/panel/api/server/getPanelUpdateInfo',
-        summary: 'Check whether a newer 3x-ui release is available on GitHub.',
+        summary:
+          'Check the official 3x-ui release and the custom fork branches/builds available for this panel.',
       },
       {
         method: 'GET',
@@ -700,13 +701,34 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/server/updatePanel',
         summary:
-          'Self-update the panel to the latest version. The server restarts on success. Bearer-token callers need admin or node-admin scope.',
+          'Install a published custom build and restart the panel, restore the previous build, or run the legacy official updater. Bearer-token callers need admin or node-admin scope.',
         params: [
+          {
+            name: 'branch',
+            in: 'body (form)',
+            type: 'string',
+            desc: 'Custom repository branch whose build should be installed.',
+            optional: true,
+          },
+          {
+            name: 'commit',
+            in: 'body (form)',
+            type: 'string',
+            desc: 'Build commit to install; omit for the latest build on the branch.',
+            optional: true,
+          },
+          {
+            name: 'action',
+            in: 'body (form)',
+            type: 'string',
+            desc: 'Set to "rollback" to restore the previous installed build.',
+            optional: true,
+          },
           {
             name: 'dev',
             in: 'body (form)',
             type: 'boolean',
-            desc: "Override this run's channel. Omit to use the panel's configured channel.",
+            desc: 'Legacy official-updater channel override when no branch, commit, or action is sent.',
             optional: true,
           },
         ],

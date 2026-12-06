@@ -1,0 +1,29 @@
+# Panel build channel
+
+This directory is the update source for the custom panel. It contains only the
+compressed `x-ui` binary, never the bundled Xray/geodata files or a previous
+version.
+
+- `index.json` — published builds for this branch, newest first.
+- `x-ui-linux-amd64.gz` — the binary built by the publish script. It is
+  overwritten by every build; each build commit keeps its own copy in git
+  history, so a build is addressed by its commit SHA.
+
+## Publishing
+
+Run from a clean checkout on the branch that should receive the build:
+
+```bash
+scripts/publish-panel-build.sh
+```
+
+The script builds the panel, creates `build(panel): ...` commit containing the
+archive, then a `chore(panel): publish ...` commit that prepends the build to
+`index.json`. The panel downloads:
+
+```text
+https://raw.githubusercontent.com/<owner>/<repo>/<build-commit>/updates/x-ui-linux-amd64.gz
+```
+
+The upload is intentionally manual. GitHub Actions release/docker builds are
+disabled so every published binary goes through this script.
