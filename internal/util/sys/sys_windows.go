@@ -12,7 +12,10 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-var SIGUSR1 = syscall.Signal(0)
+var (
+	SIGUSR1 = syscall.Signal(0)
+	SIGUSR2 = syscall.Signal(0)
+)
 
 // GetConnectionCount returns the number of active connections for the specified protocol ("tcp" or "udp").
 func GetConnectionCount(proto string) (int, error) {
@@ -108,4 +111,9 @@ func CPUPercentRaw() (float64, error) {
 		pct = 100
 	}
 	return pct, nil
+}
+
+// Reexec is unsupported on Windows; the panel updater restarts via the service.
+func Reexec() error {
+	return errors.New("re-exec is not supported on Windows")
 }

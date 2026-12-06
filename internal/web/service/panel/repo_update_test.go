@@ -77,7 +77,7 @@ func TestPanelBackupRotationKeepsNewestFive(t *testing.T) {
 func TestRestartScriptParses(t *testing.T) {
 	script := restartScript(42, "/usr/local/x-ui/x-ui", "/usr/local/x-ui/updates/previous-x-ui",
 		"/usr/local/x-ui/updates/previous.json", "/usr/local/x-ui/updates/current.json",
-		"/etc/x-ui/update-status.json", "x-ui")
+		"/etc/x-ui/update-status.json", "x-ui", 42)
 	path := filepath.Join(t.TempDir(), "restart.sh")
 	if err := os.WriteFile(path, []byte(script), 0o700); err != nil {
 		t.Fatal(err)

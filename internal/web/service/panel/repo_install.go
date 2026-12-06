@@ -299,7 +299,7 @@ func writePendingStatus(runID int64) {
 	_ = os.WriteFile(config.GetUpdateStatusFilePath(), data, 0o600)
 }
 
-func restartScript(runID int64, target, previousBin, previousMeta, currentMeta, statusFile, service string) string {
+func restartScript(runID int64, target, previousBin, previousMeta, currentMeta, statusFile, service string, panelPID int) string {
 	return fmt.Sprintf(`#!/bin/sh
 set -u
 status() {
@@ -314,16 +314,27 @@ restart() {
   if command -v service >/dev/null 2>&1; then service %s restart && return 0; fi
   return 1
 }
+if kill -USR2 "%d" 2>/dev/null; then
+  sleep 2
+  if kill -0 "%d" 2>/dev/null; then
+    status success 0 "panel re-executed"
+    exit 0
+  fi
+fi
 if restart; then
   status success 0 "panel restarted"
   exit 0
 fi
 cp -f %s %s 2>/dev/null || true
 cp -f %s %s 2>/dev/null || true
-status failed 1 "panel restart failed; previous binary restored"
+if restart; then
+  status failed 1 "panel restart failed; previous binary restored"
+  exit 1
+fi
+status failed 1 "panel restart failed; previous binary restored but the panel needs a manual restart"
 exit 1
 `, strconv.FormatInt(runID, 10), statusFile, statusFile, statusFile,
-		shellQuote(service), shellQuote(service), shellQuote(service),
+		shellQuote(service), shellQuote(service), shellQuote(service), panelPID, panelPID,
 		shellQuote(previousBin), shellQuote(target), shellQuote(previousMeta), shellQuote(currentMeta))
 }
 
@@ -334,7 +345,7 @@ func launchRestartScript(runID int64, target, previousBin, previousMeta, current
 	if service == "" {
 		service = "x-ui"
 	}
-	script := restartScript(runID, target, previousBin, previousMeta, currentMeta, statusFile, service)
+	script := restartScript(runID, target, previousBin, previousMeta, currentMeta, statusFile, service, os.Getpid())
 	if err := os.WriteFile(scriptPath, []byte(script), 0o700); err != nil {
 		return err
 	}
