@@ -130,26 +130,57 @@ func (s *PanelService) RestartPanel(delay time.Duration) error {
 	return nil
 }
 
+var officialUpdateCache struct {
+	mu  sync.Mutex
+	at  time.Time
+	dev bool
+	val *PanelUpdateInfo
+}
+
+const officialUpdateCacheTTL = 5 * time.Minute
+
 // GetUpdateInfo checks GitHub for the latest 3x-ui release. When the dev channel
 // is enabled on a dev build it compares commits against the rolling dev release;
 // otherwise it compares versions against the latest stable tag.
 func (s *PanelService) GetUpdateInfo() (*PanelUpdateInfo, error) {
-	if devChannelActive() {
-		return getDevUpdateInfo()
+	dev := devChannelActive()
+	officialUpdateCache.mu.Lock()
+	if officialUpdateCache.val != nil && officialUpdateCache.dev == dev && time.Since(officialUpdateCache.at) < officialUpdateCacheTTL {
+		cached := *officialUpdateCache.val
+		officialUpdateCache.mu.Unlock()
+		return &cached, nil
 	}
-	latest, err := fetchLatestPanelVersion()
+	officialUpdateCache.mu.Unlock()
+
+	var info *PanelUpdateInfo
+	var err error
+	if dev {
+		info, err = getDevUpdateInfo()
+	} else {
+		var latest string
+		latest, err = fetchLatestPanelVersion()
+		if err == nil {
+			current := config.GetBaseVersion()
+			available := isNewerVersion(latest, current)
+			info = &PanelUpdateInfo{
+				Channel:                 "stable",
+				CurrentVersion:          current,
+				LatestVersion:           latest,
+				UpdateAvailable:         available,
+				OfficialUpdateAvailable: available,
+			}
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
-	current := config.GetBaseVersion()
-	available := isNewerVersion(latest, current)
-	return &PanelUpdateInfo{
-		Channel:                 "stable",
-		CurrentVersion:          current,
-		LatestVersion:           latest,
-		UpdateAvailable:         available,
-		OfficialUpdateAvailable: available,
-	}, nil
+	snapshot := *info
+	officialUpdateCache.mu.Lock()
+	officialUpdateCache.at = time.Now()
+	officialUpdateCache.dev = dev
+	officialUpdateCache.val = &snapshot
+	officialUpdateCache.mu.Unlock()
+	return info, nil
 }
 
 // devChannelActive reports whether self-update should track the rolling dev
