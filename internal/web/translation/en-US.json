@@ -297,7 +297,7 @@
       "logLines": "Number of lines",
       "timeRange": "Time range",
       "officialUpdate": "Official",
-      "officialUpdateNotice": "Official 3x-ui {{version}} is available. Installing it is disabled because this panel is a custom build.",
+      "officialUpdateNotice": "Official 3x-ui {version} is available. Installing it is disabled because this panel is a custom build.",
       "branch": "Branch",
       "currentBuild": "Installed",
       "backups": "Backups",
@@ -308,7 +308,7 @@
       "rollbackDialog": "Restore the previous panel build?",
       "rollbackDialogDesc": "The panel will create a backup and restart. The build you are leaving becomes the new previous build.",
       "repoUnavailable": "Could not read the update repository. Check the panel logs and network access.",
-      "backupDir": "Folder: {{dir}}"
+      "backupDir": "Folder: {dir}"
     },
     "inbounds": {
       "totalDownUp": "Total Sent/Received",
