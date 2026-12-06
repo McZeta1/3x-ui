@@ -1,5 +1,16 @@
 {
   "schema": 1,
   "branch": "feat/v2-3.12.0",
-  "builds": []
+  "builds": [
+    {
+      "commit": "0e81d0918dea24e99780aacbfd7b9a65a0f0f785",
+      "sourceCommit": "873f02480265dda670196ebf656a9b027cdedef5",
+      "version": "3.12.0",
+      "message": "feat(panel): track fork branches and installed builds",
+      "builtAt": "2026-12-06T16:44:20Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "64638f56fa4ecb9a70b8b39b425e4053638f114cf29e661573429ad2d3526861",
+      "size": 28979858
+    }
+  ]
 }
