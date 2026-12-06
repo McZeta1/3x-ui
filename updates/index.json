@@ -3,6 +3,16 @@
   "branch": "feat/v2-3.12.0",
   "builds": [
     {
+      "commit": "6bd6c79df5de7a84669b648b8d7fd322e1278129",
+      "sourceCommit": "b1b503a0357258914181ede4a84192a87a4279cc",
+      "version": "3.12.0",
+      "message": "fix(panel): interpolate update dialog placeholders",
+      "builtAt": "2026-12-06T16:51:36Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "a81d8d1f237d9b1179321446d3821c15758d82b09867d39f67176bca601ea23e",
+      "size": 28986840
+    },
+    {
       "commit": "7a757bed0e82dc57dc7f77a185371dff079b7e4e",
       "sourceCommit": "366639afa47cfd175771d8c86af49322650b1537",
       "version": "3.12.0",
