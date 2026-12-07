@@ -39,6 +39,9 @@ describe('OverviewActionBar official update notice', () => {
     expect(screen.queryByRole('button', { name: /3\.10\.2/ })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'v3.10.1' }));
-    expect(onOpenPanelUpdate).toHaveBeenCalledOnce();
+    expect(onOpenPanelUpdate).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Update Panel' }));
+    expect(onOpenPanelUpdate).toHaveBeenCalledTimes(2);
   });
 });

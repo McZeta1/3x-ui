@@ -56,6 +56,10 @@ interface BusyEvent {
   tip?: string;
 }
 
+const EMPTY_BUILDS: RepoBuild[] = [];
+const EMPTY_BRANCHES: string[] = [];
+const EMPTY_BACKUPS: RepoUpdateInfo['backups'] = [];
+
 interface PanelUpdateModalProps {
   open: boolean;
   info: PanelUpdateInfo;
@@ -82,13 +86,16 @@ export default function PanelUpdateModal({ open, info, onClose, onBusy }: PanelU
     info.repo?.latest?.commit || info.repo?.currentCommit || '',
   );
 
+  const builds = repo?.builds ?? EMPTY_BUILDS;
+  const branches = repo?.branches ?? EMPTY_BRANCHES;
+  const backups = repo?.backups ?? EMPTY_BACKUPS;
   const current = repo?.currentCommit ?? '';
   const latest = repo?.latest;
   const latestIsCurrent = !!latest && isInstalled(latest, current);
   const updateAvailable = !!latest && !latestIsCurrent;
   const selectedBuild = useMemo(
-    () => repo?.builds.find((build) => build.commit === selectedCommit),
-    [repo, selectedCommit],
+    () => builds.find((build) => build.commit === selectedCommit),
+    [builds, selectedCommit],
   );
   const canInstallSelected = !!selectedBuild && !isInstalled(selectedBuild, current);
 
@@ -225,7 +232,7 @@ export default function PanelUpdateModal({ open, info, onClose, onBusy }: PanelU
                   loading={loading}
                   disabled={loading}
                   style={{ minWidth: 220 }}
-                  options={repo.branches.map((branch) => ({ value: branch, label: branch }))}
+                  options={branches.map((branch) => ({ value: branch, label: branch }))}
                   onChange={(branch) => void changeBranch(branch)}
                 />
               </div>
@@ -240,7 +247,7 @@ export default function PanelUpdateModal({ open, info, onClose, onBusy }: PanelU
                 <span>{t('pages.index.backups')}</span>
                 <Tooltip title={repo.backupDir}>
                   <Tag>
-                    {repo.backups.length} / {repo.backupLimit}
+                    {backups.length} / {repo.backupLimit}
                   </Tag>
                 </Tooltip>
               </div>
@@ -250,7 +257,7 @@ export default function PanelUpdateModal({ open, info, onClose, onBusy }: PanelU
             </div>
 
             <div className="repo-builds">
-              {repo.builds.length === 0 ? (
+              {builds.length === 0 ? (
                 <Empty description={t('pages.index.noBuilds')} />
               ) : (
                 <Radio.Group
@@ -259,7 +266,7 @@ export default function PanelUpdateModal({ open, info, onClose, onBusy }: PanelU
                   style={{ width: '100%' }}
                 >
                   <Space direction="vertical" style={{ width: '100%' }}>
-                    {repo.builds.map((build) => {
+                    {builds.map((build) => {
                       const installed = isInstalled(build, repo.currentCommit);
                       return (
                         <Radio key={build.commit} value={build.commit} style={{ width: '100%' }}>

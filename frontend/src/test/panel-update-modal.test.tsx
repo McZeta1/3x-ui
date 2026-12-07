@@ -3,6 +3,7 @@ import { Modal } from 'antd';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import PanelUpdateModal from '@/pages/index/PanelUpdateModal';
+import type { RepoBuild } from '@/pages/index/PanelUpdateModal';
 import { HttpUtil } from '@/utils';
 import { renderWithProviders } from './test-utils';
 
@@ -39,6 +40,29 @@ const repo = {
 };
 
 describe('panel update modal', () => {
+  it('renders a closed channel whose lists are null', () => {
+    const nullRepo = {
+      ...repo,
+      builds: null as unknown as RepoBuild[],
+      branches: null as unknown as string[],
+      backups: null as unknown as typeof repo.backups,
+    };
+    renderWithProviders(
+      <PanelUpdateModal
+        open
+        info={{
+          currentVersion: '3.12.0',
+          latestVersion: '3.12.0',
+          updateAvailable: false,
+          repo: nullRepo,
+        }}
+        onClose={vi.fn()}
+        onBusy={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('No published builds on this branch yet.')).toBeTruthy();
+  });
+
   afterEach(() => {
     restoreUseModal();
     restoreUseModal = () => {};

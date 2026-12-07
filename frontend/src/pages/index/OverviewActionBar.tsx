@@ -219,6 +219,17 @@ export default function OverviewActionBar({
         </button>
       </Tooltip>
 
+      <Tooltip title={t('pages.index.updatePanel')}>
+        <Button
+          size={size}
+          icon={<CloudDownloadOutlined aria-hidden />}
+          aria-label={t('pages.index.updatePanel')}
+          onClick={onOpenPanelUpdate}
+        >
+          {isMobile ? undefined : t('pages.index.updatePanel')}
+        </Button>
+      </Tooltip>
+
       <div className="ov-bar-actions">
         {actionGroups.map((group, groupIndex) => (
           <Fragment key={group[0].key}>

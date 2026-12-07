@@ -245,6 +245,9 @@ func fetchRepoIndex(branch string) (*RepoIndex, error) {
 		}
 		builds = append(builds, clean)
 	}
+	if builds == nil {
+		builds = []RepoBuild{}
+	}
 	index.Builds = builds
 	repoCache.mu.Lock()
 	repoCache.indexes[branch] = repoCacheEntry{index: &index, at: time.Now()}
@@ -392,6 +395,15 @@ func (s *PanelService) GetRepoUpdateInfo(selected string) (*RepoUpdateInfo, erro
 		}
 	}
 	info.Backups, _ = listPanelBackups()
+	if info.Branches == nil {
+		info.Branches = []string{}
+	}
+	if info.Builds == nil {
+		info.Builds = []RepoBuild{}
+	}
+	if info.Backups == nil {
+		info.Backups = []PanelBackup{}
+	}
 	return info, nil
 }
 
