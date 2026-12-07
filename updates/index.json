@@ -3,6 +3,16 @@
   "branch": "feat/v2-3.12.0",
   "builds": [
     {
+      "commit": "3e5c64c923e641d9d8f6e756f5638c4ff01dded3",
+      "sourceCommit": "0de004da1e6baa54fd287b8d23e3a47407c15179",
+      "version": "3.12.0",
+      "message": "feat(panel): keep only database files in update backups",
+      "builtAt": "2026-12-07T20:21:31Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "45e8f8d1a365a27718b34508092861dd923bc0899b1034ad6f5ad6dc1530fab0",
+      "size": 28956139
+    },
+    {
       "commit": "5a3f5176f5c24dd2d412c9fb6663e217618957a4",
       "sourceCommit": "0c6a7081365fe48d1e7f7ff1a8ed00b3468e8930",
       "version": "3.12.0",
