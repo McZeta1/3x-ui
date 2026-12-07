@@ -810,6 +810,58 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
             </>
           ),
         },
+        {
+          key: '7',
+          label: catTabLabel(
+            <BellOutlined aria-hidden />,
+            t('pages.settings.inboundHealth'),
+            isMobile,
+          ),
+          children: (
+            <>
+              <SettingListItem
+                paddings="small"
+                title={t('pages.settings.inboundHealthEnable')}
+                description={t('pages.settings.inboundHealthEnableDesc')}
+              >
+                <Switch
+                  checked={allSetting.inboundHealthEnable}
+                  onChange={(v) => updateSetting({ inboundHealthEnable: v })}
+                />
+              </SettingListItem>
+              <SettingListItem
+                paddings="small"
+                title={t('pages.settings.inboundHealthInterval')}
+                description={t('pages.settings.inboundHealthIntervalDesc')}
+              >
+                <InputNumber
+                  min={1}
+                  max={1440}
+                  precision={0}
+                  aria-label={t('pages.settings.inboundHealthInterval')}
+                  value={allSetting.inboundHealthInterval}
+                  disabled={!allSetting.inboundHealthEnable}
+                  onChange={onNumber((v) => updateSetting({ inboundHealthInterval: v }))}
+                />
+              </SettingListItem>
+              <SettingListItem
+                paddings="small"
+                title={t('pages.settings.inboundHealthThreshold')}
+                description={t('pages.settings.inboundHealthThresholdDesc')}
+              >
+                <InputNumber
+                  min={1}
+                  max={100}
+                  precision={0}
+                  aria-label={t('pages.settings.inboundHealthThreshold')}
+                  value={allSetting.inboundHealthThreshold}
+                  disabled={!allSetting.inboundHealthEnable}
+                  onChange={onNumber((v) => updateSetting({ inboundHealthThreshold: v }))}
+                />
+              </SettingListItem>
+            </>
+          ),
+        },
       ]}
     />
   );

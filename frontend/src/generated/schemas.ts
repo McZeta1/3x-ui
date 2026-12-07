@@ -59,6 +59,21 @@ export const SCHEMAS: Record<string, unknown> = {
       "happLinkEnable": {
         "type": "boolean"
       },
+      "inboundHealthEnable": {
+        "type": "boolean"
+      },
+      "inboundHealthInterval": {
+        "example": 5,
+        "maximum": 1440,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "inboundHealthThreshold": {
+        "example": 50,
+        "maximum": 100,
+        "minimum": 1,
+        "type": "integer"
+      },
       "ipLimitAllowlist": {
         "type": "string"
       },
@@ -695,6 +710,9 @@ export const SCHEMAS: Record<string, unknown> = {
       "externalTrafficInformInterval",
       "externalTrafficInformURI",
       "happLinkEnable",
+      "inboundHealthEnable",
+      "inboundHealthInterval",
+      "inboundHealthThreshold",
       "ipLimitAllowlist",
       "ldapAutoCreate",
       "ldapAutoDelete",
@@ -973,6 +991,21 @@ export const SCHEMAS: Record<string, unknown> = {
       },
       "hasWechatWebhookURL": {
         "type": "boolean"
+      },
+      "inboundHealthEnable": {
+        "type": "boolean"
+      },
+      "inboundHealthInterval": {
+        "example": 5,
+        "maximum": 1440,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "inboundHealthThreshold": {
+        "example": 50,
+        "maximum": 100,
+        "minimum": 1,
+        "type": "integer"
       },
       "ipLimitAllowlist": {
         "type": "string"
@@ -1620,6 +1653,9 @@ export const SCHEMAS: Record<string, unknown> = {
       "hasWarpSecret",
       "hasWechatToken",
       "hasWechatWebhookURL",
+      "inboundHealthEnable",
+      "inboundHealthInterval",
+      "inboundHealthThreshold",
       "ipLimitAllowlist",
       "ldapAutoCreate",
       "ldapAutoDelete",

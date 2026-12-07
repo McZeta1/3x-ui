@@ -232,6 +232,10 @@ var defaultValueMap = map[string]string{
 
 	externalTrafficInformIntervalKey: "5",
 
+	"inboundHealthEnable":    "false",
+	"inboundHealthInterval":  "5",
+	"inboundHealthThreshold": "50",
+
 	"restartXrayOnClientDisable": "true",
 
 	restartOnDepletedKey: "",
@@ -1433,6 +1437,28 @@ func (s *SettingService) GetExternalTrafficInformEnable() (bool, error) {
 	return s.getBool("externalTrafficInformEnable")
 }
 
+// GetInboundHealthEnable reports whether the subscription inbound reachability
+// monitor is on.
+func (s *SettingService) GetInboundHealthEnable() (bool, error) {
+	return s.getBool("inboundHealthEnable")
+}
+
+func (s *SettingService) GetInboundHealthInterval() (int, error) {
+	minutes, err := s.getInt("inboundHealthInterval")
+	if err != nil || minutes <= 0 {
+		return 5, err
+	}
+	return minutes, nil
+}
+
+func (s *SettingService) GetInboundHealthThreshold() (int, error) {
+	percent, err := s.getInt("inboundHealthThreshold")
+	if err != nil || percent <= 0 || percent > 100 {
+		return 50, err
+	}
+	return percent, nil
+}
+
 func (s *SettingService) SetExternalTrafficInformEnable(value bool) error {
 	return s.setBool("externalTrafficInformEnable", value)
 }
@@ -1835,6 +1861,12 @@ func (s *SettingService) UpdateAllSetting(allSetting *entity.AllSetting, clears 
 	}
 	if err := validateFinalMaskJSONSalamander(allSetting.SubJsonFinalMask); err != nil {
 		return err
+	}
+	if allSetting.InboundHealthInterval == 0 {
+		allSetting.InboundHealthInterval = 5
+	}
+	if allSetting.InboundHealthThreshold == 0 {
+		allSetting.InboundHealthThreshold = 50
 	}
 	if err := allSetting.CheckValid(); err != nil {
 		return err

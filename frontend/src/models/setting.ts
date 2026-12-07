@@ -78,6 +78,9 @@ export class AllSetting {
   subDomain = '';
   externalTrafficInformEnable = false;
   externalTrafficInformInterval = 5;
+  inboundHealthEnable = false;
+  inboundHealthInterval = 5;
+  inboundHealthThreshold = 50;
   externalTrafficInformURI = '';
   restartXrayOnClientDisable = true;
   restartXrayOnClientDepleted = true;

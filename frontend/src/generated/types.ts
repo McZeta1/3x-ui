@@ -24,6 +24,9 @@ export interface AllSetting {
   externalTrafficInformInterval: number;
   externalTrafficInformURI: string;
   happLinkEnable: boolean;
+  inboundHealthEnable: boolean;
+  inboundHealthInterval: number;
+  inboundHealthThreshold: number;
   ipLimitAllowlist: string;
   ldapAutoCreate: boolean;
   ldapAutoDelete: boolean;
@@ -242,6 +245,9 @@ export interface AllSettingView {
   hasWarpSecret: boolean;
   hasWechatToken: boolean;
   hasWechatWebhookURL: boolean;
+  inboundHealthEnable: boolean;
+  inboundHealthInterval: number;
+  inboundHealthThreshold: number;
   ipLimitAllowlist: string;
   ldapAutoCreate: boolean;
   ldapAutoDelete: boolean;

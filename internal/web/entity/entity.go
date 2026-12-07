@@ -150,6 +150,10 @@ type AllSetting struct {
 	TrafficInformInterval       int    `json:"externalTrafficInformInterval" form:"externalTrafficInformInterval" example:"5"`
 	RestartXrayOnClientDisable  bool   `json:"restartXrayOnClientDisable" form:"restartXrayOnClientDisable"`
 
+	InboundHealthEnable    bool `json:"inboundHealthEnable" form:"inboundHealthEnable"`
+	InboundHealthInterval  int  `json:"inboundHealthInterval" form:"inboundHealthInterval" validate:"omitempty,gte=1,lte=1440" example:"5"`
+	InboundHealthThreshold int  `json:"inboundHealthThreshold" form:"inboundHealthThreshold" validate:"omitempty,gte=1,lte=100" example:"50"`
+
 	RestartOnClientDepleted *bool `json:"restartXrayOnClientDepleted,omitempty" form:"restartXrayOnClientDepleted"`
 	NodeTrafficFetchTimeout int   `json:"nodeTrafficFetchTimeout" form:"nodeTrafficFetchTimeout" example:"4"`
 

@@ -39,6 +39,16 @@ func (s *InboundService) GetSubLinks(host, subId string) ([]string, error) {
 	return provider.SubLinksForSubId(host, subId)
 }
 
+// GetInboundClientLinks renders one client's links for a single inbound, the
+// same endpoint a subscription would expose to that client.
+func (s *InboundService) GetInboundClientLinks(host string, inbound *model.Inbound, email string) []string {
+	provider := subLinkProvider()
+	if provider == nil || inbound == nil || email == "" {
+		return nil
+	}
+	return provider.LinksForClient(host, inbound, email)
+}
+
 func (s *InboundService) GetAllInboundLinks(host string, userId int) ([]string, error) {
 	provider := subLinkProvider()
 	if provider == nil {

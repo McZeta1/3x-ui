@@ -68,6 +68,16 @@ func splitMessageLines(block string, limit int) []string {
 	return pages
 }
 
+// NotifyAdmins sends one message to every configured admin chat.
+func (t *Tgbot) NotifyAdmins(text string) {
+	if strings.TrimSpace(text) == "" {
+		return
+	}
+	for _, chatID := range adminSnapshot() {
+		t.SendMsgToTgbot(chatID, text)
+	}
+}
+
 // SendMsgToTgbot sends a message with optional reply markup and returns the id
 // of the last one delivered, or 0; only the broadcast prompt needs it.
 func (t *Tgbot) SendMsgToTgbot(chatId int64, msg string, replyMarkup ...telego.ReplyMarkup) int {

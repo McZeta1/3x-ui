@@ -2047,7 +2047,14 @@
       "subHwidLimitTemplate": "Device limit template",
       "subHwidLimitTemplateDesc": "Remark used for the dummy config returned when the HWID device limit is reached. Supports {{LIMIT}} and {{REGISTERED}}.",
       "subDisabledTemplate": "Disabled subscription template",
-      "subDisabledTemplateDesc": "Remark used for the dummy config returned when the client subscription is disabled. Supports the same variables as the remark template."
+      "subDisabledTemplateDesc": "Remark used for the dummy config returned when the client subscription is disabled. Supports the same variables as the remark template.",
+      "inboundHealth": "Inbound monitoring",
+      "inboundHealthEnable": "Check inbound availability",
+      "inboundHealthEnableDesc": "Periodically probes the TCP/TLS endpoint of enabled subscription inbounds and alerts admins when availability falls below the threshold.",
+      "inboundHealthInterval": "Check interval (minutes)",
+      "inboundHealthIntervalDesc": "Default: 5 minutes.",
+      "inboundHealthThreshold": "Availability threshold (%)",
+      "inboundHealthThresholdDesc": "Alert when fewer than this percentage of inbounds are reachable. Default: 50%."
     },
     "xray": {
       "save": "Guardar configuración",
@@ -2850,7 +2857,12 @@
       "subscriptionInactive": "💡 Subscription inactive\r\n",
       "devicesCountUnlimited": "📱 Devices used: {{ .Used }}\r\n",
       "deviceApp": "App: {{ .App }}\r\n",
-      "trafficUsed": "📊 Traffic: ↑↓{{ .Used }}\r\n"
+      "trafficUsed": "📊 Traffic: ↑↓{{ .Used }}\r\n",
+      "inboundHealthDown": "⚠️ <b>Inbound availability is below the threshold</b>\r\n📉 {{ .Percent }}% reachable (threshold {{ .Threshold }}%)\r\n\r\n{{ .Details }}",
+      "inboundHealthUp": "✅ <b>Inbound availability recovered</b>\r\n📈 {{ .Percent }}% reachable\r\n\r\n{{ .Details }}",
+      "inboundHealthLineUp": "✅ {{ .Remark }} — {{ .Address }} ({{ .Latency }} ms)",
+      "inboundHealthLineDown": "❌ {{ .Remark }} — {{ .Address }}: {{ .Error }}",
+      "inboundHealthLineSkipped": "⚪ {{ .Remark }} — not checked: {{ .Reason }}"
     },
     "buttons": {
       "closeKeyboard": "❌ Cerrar Teclado",

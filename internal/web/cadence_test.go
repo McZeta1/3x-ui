@@ -25,6 +25,7 @@ func TestJobCadencesAreValidCronSpecs(t *testing.T) {
 		"cadenceOutboundSub":   cadenceOutboundSub,
 		"cadenceRemoteRouting": cadenceRemoteRouting,
 		"cadenceCheckHash":     cadenceCheckHash,
+		"cadenceInboundHealth": cadenceInboundHealth,
 		"cadenceCPUAlarm":      cadenceCPUAlarm,
 	}
 	for name, spec := range cadences {

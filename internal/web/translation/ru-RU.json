@@ -2047,7 +2047,14 @@
       "subHwidLimitTemplate": "Шаблон текста при лимите устройств",
       "subHwidLimitTemplateDesc": "Текст фиктивного конфига при превышении лимита устройств по HWID. Поддерживает {{EMAIL}}, {{LIMIT}}, {{REGISTERED}} и {{SUB_ID}}.",
       "subDisabledTemplate": "Шаблон текста для выключенной подписки",
-      "subDisabledTemplateDesc": "Текст фиктивного конфига, когда подписка пользователя выключена. Поддерживает те же переменные, что и шаблон примечания."
+      "subDisabledTemplateDesc": "Текст фиктивного конфига, когда подписка пользователя выключена. Поддерживает те же переменные, что и шаблон примечания.",
+      "inboundHealth": "Мониторинг входящих",
+      "inboundHealthEnable": "Проверять доступность инбаундов",
+      "inboundHealthEnableDesc": "Периодически проверяет TCP/TLS-адрес включённых в подписку инбаундов и уведомляет админов, если доступность падает ниже порога.",
+      "inboundHealthInterval": "Интервал проверки (минут)",
+      "inboundHealthIntervalDesc": "По умолчанию 5 минут.",
+      "inboundHealthThreshold": "Порог доступности (%)",
+      "inboundHealthThresholdDesc": "Уведомление придёт, если доступно меньше этого процента инбаундов. По умолчанию 50%."
     },
     "xray": {
       "importRules": "Импорт правил",
@@ -2850,7 +2857,12 @@
       "subscriptionInactive": "💡 Подписка неактивна\r\n",
       "devicesCountUnlimited": "📱 Занято устройств: {{ .Used }}\r\n",
       "deviceApp": "Приложение: {{ .App }}\r\n",
-      "trafficUsed": "📊 Трафик: ↑↓{{ .Used }}\r\n"
+      "trafficUsed": "📊 Трафик: ↑↓{{ .Used }}\r\n",
+      "inboundHealthDown": "⚠️ <b>Доступность инбаундов ниже порога</b>\r\n📉 Доступно {{ .Percent }}% (порог {{ .Threshold }}%)\r\n\r\n{{ .Details }}",
+      "inboundHealthUp": "✅ <b>Доступность инбаундов восстановилась</b>\r\n📈 Доступно {{ .Percent }}%\r\n\r\n{{ .Details }}",
+      "inboundHealthLineUp": "✅ {{ .Remark }} — {{ .Address }} ({{ .Latency }} мс)",
+      "inboundHealthLineDown": "❌ {{ .Remark }} — {{ .Address }}: {{ .Error }}",
+      "inboundHealthLineSkipped": "⚪ {{ .Remark }} — не проверяется: {{ .Reason }}"
     },
     "buttons": {
       "closeKeyboard": "❌ Закрыть клавиатуру",
