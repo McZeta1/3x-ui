@@ -110,7 +110,7 @@ func (s *PanelService) installRepoBuild(branch string, build RepoBuild, reason s
 		return 0, err
 	}
 
-	backup, err := createPanelBackup(reason + " " + branch + "@" + shortRepoCommit(buildIdentity(build)))
+	backup, err := createPanelBackup()
 	if err != nil {
 		return 0, fmt.Errorf("pre-update backup failed: %w", err)
 	}
@@ -164,7 +164,7 @@ func (s *PanelService) installRepoRollback(previous InstalledBuild, previousBin 
 		return 0, err
 	}
 	current := currentInstalledBuild()
-	if _, err := createPanelBackup("rollback to " + previous.Branch + "@" + shortRepoCommit(previous.Commit)); err != nil {
+	if _, err := createPanelBackup(); err != nil {
 		return 0, fmt.Errorf("pre-rollback backup failed: %w", err)
 	}
 

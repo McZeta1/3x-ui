@@ -53,7 +53,7 @@ func TestPanelBackupRotationKeepsNewestFive(t *testing.T) {
 	t.Setenv("XUI_DB_FOLDER", dir)
 	dbtest.InitDB(t, filepath.Join(dir, "x-ui.db"))
 	for i := 0; i < panelBackupLimit+2; i++ {
-		if _, err := createPanelBackup("test"); err != nil {
+		if _, err := createPanelBackup(); err != nil {
 			t.Fatalf("create backup %d: %v", i, err)
 		}
 		time.Sleep(2 * time.Millisecond)
@@ -69,8 +69,8 @@ func TestPanelBackupRotationKeepsNewestFive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(string(data), "\x1f\x8b") {
-		t.Fatal("newest backup is not a gzip archive")
+	if !strings.HasPrefix(string(data), "SQLite format 3\x00") {
+		t.Fatal("newest backup is not a SQLite database")
 	}
 }
 

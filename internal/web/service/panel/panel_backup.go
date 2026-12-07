@@ -1,8 +1,6 @@
 package panel
 
 import (
-	"archive/tar"
-	"compress/gzip"
 	"fmt"
 	"io"
 	"os"
@@ -20,24 +18,32 @@ func panelBackupDir() string {
 	return filepath.Join(config.GetDBFolderPath(), "backups")
 }
 
-// createPanelBackup archives the panel data folder plus the current build
-// identity before an update. The update itself is not applied from it.
-func createPanelBackup(reason string) (PanelBackup, error) {
+// createPanelBackup writes the same consistent database file the panel's
+// Backup & Restore produces. The update itself is never applied from it.
+func createPanelBackup() (PanelBackup, error) {
 	dir := panelBackupDir()
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return PanelBackup{}, err
 	}
+	dbData, err := (&service.ServerService{}).GetDb()
+	if err != nil {
+		return PanelBackup{}, fmt.Errorf("database backup: %w", err)
+	}
+	ext := ".db"
+	if database.IsPostgres() {
+		ext = ".dump"
+	}
 	now := time.Now().UTC()
-	name := "panel-" + now.Format("20060102-150405") + ".tar.gz"
+	name := "panel-" + now.Format("20060102-150405") + ext
 	for i := 1; ; i++ {
 		if _, err := os.Stat(filepath.Join(dir, name)); os.IsNotExist(err) {
 			break
 		}
-		name = fmt.Sprintf("panel-%s-%d.tar.gz", now.Format("20060102-150405"), i)
+		name = fmt.Sprintf("panel-%s-%d%s", now.Format("20060102-150405"), i, ext)
 	}
 	path := filepath.Join(dir, name)
 	tmp := path + ".tmp"
-	file, err := os.Create(tmp)
+	file, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
 		return PanelBackup{}, err
 	}
@@ -48,99 +54,10 @@ func createPanelBackup(reason string) (PanelBackup, error) {
 			_ = os.Remove(tmp)
 		}
 	}()
-	gz := gzip.NewWriter(file)
-	tw := tar.NewWriter(gz)
-	writeEntry := func(entryPath, name string, info os.FileInfo, data []byte) error {
-		if data == nil {
-			var err error
-			data, err = os.ReadFile(entryPath)
-			if err != nil {
-				return err
-			}
-		}
-		hdr := &tar.Header{Name: name, Mode: 0o600, Size: int64(len(data)), ModTime: now}
-		if info != nil {
-			hdr.Mode = int64(info.Mode().Perm())
-			hdr.ModTime = info.ModTime()
-		}
-		if err := tw.WriteHeader(hdr); err != nil {
-			return err
-		}
-		_, err := tw.Write(data)
-		return err
-	}
-	if err := writeEntry("", "backup-info.txt", nil, []byte("created="+now.Format(time.RFC3339)+"\nreason="+reason+"\n")); err != nil {
+	if _, err := file.Write(dbData); err != nil {
 		return PanelBackup{}, err
 	}
-	dbData, err := (&service.ServerService{}).GetDb()
-	if err != nil {
-		return PanelBackup{}, fmt.Errorf("database backup: %w", err)
-	}
-	dbName := "x-ui.db"
-	if database.IsPostgres() {
-		dbName = "x-ui.dump"
-	}
-	if err := writeEntry("", "database/"+dbName, nil, dbData); err != nil {
-		return PanelBackup{}, err
-	}
-	root := config.GetDBFolderPath()
-	err = filepath.WalkDir(root, func(path string, d os.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if path == dir || strings.HasPrefix(path, dir+string(os.PathSeparator)) {
-			if d.IsDir() {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if d.IsDir() {
-			return nil
-		}
-		info, err := d.Info()
-		if err != nil {
-			return err
-		}
-		if !info.Mode().IsRegular() {
-			return nil
-		}
-		rel, err := filepath.Rel(root, path)
-		if err != nil {
-			return err
-		}
-		// The database entry above is a consistent copy; skip the live SQLite
-		// files and their WAL sidecars.
-		switch filepath.Base(rel) {
-		case "x-ui.db", "x-ui.db-wal", "x-ui.db-shm", "x-ui.dump":
-			return nil
-		}
-		return writeEntry(path, filepath.ToSlash(rel), info, nil)
-	})
-	if err == nil {
-		for _, meta := range []string{currentBuildMetaPath(), previousBuildMetaPath()} {
-			if _, statErr := os.Stat(meta); statErr != nil {
-				continue
-			}
-			info, _ := os.Stat(meta)
-			if err := writeEntry(meta, "panel-update/"+filepath.Base(meta), info, nil); err != nil {
-				break
-			}
-		}
-	}
-	if err == nil {
-		err = tw.Close()
-	} else {
-		_ = tw.Close()
-	}
-	if err == nil {
-		err = gz.Close()
-	} else {
-		_ = gz.Close()
-	}
-	if err == nil {
-		err = file.Close()
-	}
-	if err != nil {
+	if err := file.Close(); err != nil {
 		return PanelBackup{}, err
 	}
 	if err := os.Rename(tmp, path); err != nil {
@@ -169,14 +86,18 @@ func listPanelBackups() ([]PanelBackup, error) {
 	}
 	out := make([]PanelBackup, 0, len(entries))
 	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasPrefix(entry.Name(), "panel-") || !strings.HasSuffix(entry.Name(), ".tar.gz") {
+		if entry.IsDir() || !strings.HasPrefix(entry.Name(), "panel-") {
+			continue
+		}
+		name := entry.Name()
+		if !strings.HasSuffix(name, ".db") && !strings.HasSuffix(name, ".dump") {
 			continue
 		}
 		info, err := entry.Info()
 		if err != nil {
 			continue
 		}
-		out = append(out, PanelBackup{Name: entry.Name(), Size: info.Size(), CreatedAt: info.ModTime().Unix()})
+		out = append(out, PanelBackup{Name: name, Size: info.Size(), CreatedAt: info.ModTime().Unix()})
 	}
 	slices.SortFunc(out, func(a, b PanelBackup) int {
 		if a.CreatedAt != b.CreatedAt {
@@ -197,6 +118,16 @@ func prunePanelBackups() error {
 	}
 	for _, backup := range backups[min(len(backups), panelBackupLimit):] {
 		_ = os.Remove(filepath.Join(panelBackupDir(), backup.Name))
+	}
+	// Older releases wrote tar.gz snapshots here; the channel now keeps only
+	// database files, so drop those leftovers.
+	entries, _ := os.ReadDir(panelBackupDir())
+	for _, entry := range entries {
+		name := entry.Name()
+		if !entry.IsDir() && strings.HasPrefix(name, "panel-") &&
+			(strings.HasSuffix(name, ".tar.gz") || strings.HasSuffix(name, ".tar.gz.tmp")) {
+			_ = os.Remove(filepath.Join(panelBackupDir(), name))
+		}
 	}
 	return nil
 }
