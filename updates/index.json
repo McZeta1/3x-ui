@@ -3,6 +3,16 @@
   "branch": "feat/v2-3.12.0",
   "builds": [
     {
+      "commit": "03c77d48c386809ed6af544d711f8b8a131b6d3f",
+      "sourceCommit": "6b846a3902d660232b73ee98fb4c724f7f9db197",
+      "version": "3.12.0",
+      "message": "feat(monitoring): probe subscription inbounds and alert admins",
+      "builtAt": "2026-12-07T21:46:37Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "c2976a528758db8bb772db8f7f58665b4b34ac9b53d40b52ca92d65009f946dd",
+      "size": 28979911
+    },
+    {
       "commit": "0bd1b5930b878c1315c9a949dbf997f8b4d7ed93",
       "sourceCommit": "324ee9206766f76403b070cd92b77d37c930af1e",
       "version": "3.12.0",
