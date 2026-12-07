@@ -34,10 +34,12 @@ https://raw.githubusercontent.com/<owner>/<repo>/<build-commit>/updates/x-ui-lin
 The upload is intentionally manual. GitHub Actions release/docker builds are
 disabled so every published binary goes through this script.
 
-Before every install the panel writes a database/config archive to
-`<XUI_DB_FOLDER>/backups` (default `/etc/x-ui/backups`) and keeps the newest
-five. The previous binary is kept under `<XUI_MAIN_FOLDER>/updates` for the
-restore button. The updater never restores a backup automatically.
+Before every install the panel writes a consistent database copy to
+`<XUI_DB_FOLDER>/backups` (default `/etc/x-ui/backups`): `panel-*.db` for
+SQLite or `panel-*.dump` for PostgreSQL, exactly the format Backup & Restore
+accepts. It keeps the newest five and removes legacy tar.gz snapshots. The
+previous binary is kept under `<XUI_MAIN_FOLDER>/updates` for the restore
+button. The updater never restores a backup automatically.
 
 On Linux the running panel replaces the binary and sends itself `SIGUSR2`;
 it then stops its servers and Xray child, closes the database, and re-execs the
