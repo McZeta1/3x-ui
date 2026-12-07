@@ -3,6 +3,16 @@
   "branch": "feat/v2-3.12.0",
   "builds": [
     {
+      "commit": "b5708cf39c04049420b62af612e2a01fe42f2cf9",
+      "sourceCommit": "f235abf811a2cf1b0a40881e3f7d72a13eaa969d",
+      "version": "3.12.0",
+      "message": "docs(panel): describe database-only update backups",
+      "builtAt": "2026-12-07T20:21:59Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "d54f9f67463a1272b8e75cbf3ab792bd02d1864d861aeb0bd2fcb8e606182998",
+      "size": 28956129
+    },
+    {
       "commit": "3e5c64c923e641d9d8f6e756f5638c4ff01dded3",
       "sourceCommit": "0de004da1e6baa54fd287b8d23e3a47407c15179",
       "version": "3.12.0",
