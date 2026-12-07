@@ -46,3 +46,7 @@ it then stops its servers and Xray child, closes the database, and re-execs the
 new binary with the same PID. That also works when the panel is PID 1 in a
 Docker container. If re-exec is unavailable, the restarter falls back to
 systemctl, rc-service, or service.
+
+A branch whose `updates/index.json` is missing or unreachable is rendered as an
+empty build list with the fetch warning, not as a dialog error. The panel stays
+usable and the current version is unaffected.
