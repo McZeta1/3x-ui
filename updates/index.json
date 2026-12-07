@@ -3,6 +3,16 @@
   "branch": "feat/v2-3.12.0",
   "builds": [
     {
+      "commit": "0bd1b5930b878c1315c9a949dbf997f8b4d7ed93",
+      "sourceCommit": "324ee9206766f76403b070cd92b77d37c930af1e",
+      "version": "3.12.0",
+      "message": "docs(panel): describe empty branch channels",
+      "builtAt": "2026-12-07T20:43:47Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "0647bf734a84a23d28cd8a508a62c3d5756d4af25020990cbf9a9626405948de",
+      "size": 28956367
+    },
+    {
       "commit": "4c966b81d9849d93d28bdb0ba53cb042323b3d98",
       "sourceCommit": "6f63b5d7fd6873e60af7387654f638de895ea094",
       "version": "3.12.0",
