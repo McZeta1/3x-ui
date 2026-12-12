@@ -3,6 +3,16 @@
   "branch": "feat/v2-3.12.0",
   "builds": [
     {
+      "commit": "3c91c7ce9241f1df0f2c2304aea962177d335129",
+      "sourceCommit": "a8e40e0440f908b53cc0a1152883c6037644e974",
+      "version": "3.12.0",
+      "message": "feat(clients): add a one-month expiry action",
+      "builtAt": "2026-12-12T22:21:36Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "cc3f99c7d826c99becbce6399f0e292dd3ba4122743fae8912bc4efc3ddcecb2",
+      "size": 28985769
+    },
+    {
       "commit": "bc5bb37cd0cb914f07b222a7e0cfc5bfd56b9c7c",
       "sourceCommit": "456c6ef30e8c699d4b6eaf66b9ce293077737b2a",
       "version": "3.12.0",
