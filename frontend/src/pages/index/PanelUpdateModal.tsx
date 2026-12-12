@@ -77,14 +77,20 @@ function isInstalled(build: RepoBuild, current: string): boolean {
   return identity.startsWith(current) || current.startsWith(identity);
 }
 
+function defaultSelectedCommit(repo?: RepoUpdateInfo): string {
+  if (!repo) return '';
+  const installed = (repo.builds ?? EMPTY_BUILDS).find((build) =>
+    isInstalled(build, repo.currentCommit),
+  );
+  return installed?.commit ?? repo.latest?.commit ?? repo.currentCommit ?? '';
+}
+
 export default function PanelUpdateModal({ open, info, onClose, onBusy }: PanelUpdateModalProps) {
   const { t } = useTranslation();
   const [modal, contextHolder] = Modal.useModal();
   const [repo, setRepo] = useState<RepoUpdateInfo | undefined>(info.repo);
   const [loading, setLoading] = useState(false);
-  const [selectedCommit, setSelectedCommit] = useState(
-    info.repo?.latest?.commit || info.repo?.currentCommit || '',
-  );
+  const [selectedCommit, setSelectedCommit] = useState(() => defaultSelectedCommit(info.repo));
 
   const builds = repo?.builds ?? EMPTY_BUILDS;
   const branches = repo?.branches ?? EMPTY_BRANCHES;
@@ -99,13 +105,43 @@ export default function PanelUpdateModal({ open, info, onClose, onBusy }: PanelU
   );
   const canInstallSelected = !!selectedBuild && !isInstalled(selectedBuild, current);
 
+  async function readUpdateStatus(): Promise<PanelUpdateStatus | undefined> {
+    try {
+      const msg = await HttpUtil.get<PanelUpdateStatus>(
+        `/panel/api/server/getUpdateStatus?_=${Date.now()}`,
+        undefined,
+        { silent: true, timeout: 2000 },
+      );
+      return msg?.obj ?? undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  async function pollAfterLostResponse(previousRunId: string): Promise<UpdateOutcome | 'idle'> {
+    const started = Date.now();
+    let changed = false;
+    while (Date.now() - started < 10 * 60_000) {
+      const status = await readUpdateStatus();
+      if (status?.runId && status.runId !== previousRunId) {
+        changed = true;
+        if (status.state === 'success') return 'success';
+        if (status.state === 'failed') return 'failed';
+      }
+      // The panel answered with the old status and no update started.
+      if (status && !changed && Date.now() - started > 10_000) return 'idle';
+      await PromiseUtil.sleep(2000);
+    }
+    return 'timeout';
+  }
+
   async function pollUpdateStatus(expectedRunId: string): Promise<UpdateOutcome> {
     await PromiseUtil.sleep(5000);
     const deadline = Date.now() + 90_000;
     while (Date.now() < deadline) {
       try {
         const msg = await HttpUtil.get<PanelUpdateStatus>(
-          '/panel/api/server/getUpdateStatus',
+          `/panel/api/server/getUpdateStatus?_=${Date.now()}`,
           undefined,
           { silent: true, timeout: 2000 },
         );
@@ -122,36 +158,66 @@ export default function PanelUpdateModal({ open, info, onClose, onBusy }: PanelU
     return 'timeout';
   }
 
-  async function runPanelUpdate(payload: Record<string, string>) {
-    const tip = t('pages.index.dontRefresh');
-    onClose();
-    onBusy({ busy: true, tip });
-    const result = await HttpUtil.post<{ runId: string }>('/panel/api/server/updatePanel', payload);
-    if (!result?.success) {
-      onBusy({ busy: false });
-      return;
-    }
-    const outcome = await pollUpdateStatus(result.obj?.runId ?? '');
-    onBusy({ busy: false });
-    if (outcome === 'success') {
-      await PromiseUtil.sleep(800);
-      window.location.reload();
-      return;
-    }
+  function showUpdateOutcome(outcome: Exclude<UpdateOutcome, 'success'>, fallback?: string) {
     modal[outcome === 'failed' ? 'error' : 'warning']({
       title: t(
         outcome === 'failed'
           ? 'pages.index.panelUpdateFailedTitle'
           : 'pages.index.panelUpdateUnknownTitle',
       ),
-      content: t(
-        outcome === 'failed'
-          ? 'pages.index.panelUpdateFailedDesc'
-          : 'pages.index.panelUpdateUnknownDesc',
-      ),
+      content:
+        fallback ||
+        t(
+          outcome === 'failed'
+            ? 'pages.index.panelUpdateFailedDesc'
+            : 'pages.index.panelUpdateUnknownDesc',
+        ),
       okText: t('refresh'),
       onOk: () => window.location.reload(),
     });
+  }
+
+  async function reloadAfterUpdate() {
+    await PromiseUtil.sleep(800);
+    window.location.reload();
+  }
+
+  async function runPanelUpdate(payload: Record<string, string>) {
+    const tip = t('pages.index.dontRefresh');
+    onClose();
+    onBusy({ busy: true, tip });
+    const previous = await readUpdateStatus();
+    const previousRunId = previous?.runId ?? '';
+    const result = await HttpUtil.post<{ runId: string }>(
+      '/panel/api/server/updatePanel',
+      payload,
+      { silent: true },
+    );
+    if (!result?.success) {
+      const networkFailure = /failed to fetch|network error|load failed|timeout/i.test(
+        result?.msg ?? '',
+      );
+      if (!networkFailure || !previousRunId) {
+        onBusy({ busy: false });
+        showUpdateOutcome('failed', result?.msg);
+        return;
+      }
+      const recovered = await pollAfterLostResponse(previousRunId);
+      onBusy({ busy: false });
+      if (recovered === 'success') {
+        await reloadAfterUpdate();
+        return;
+      }
+      showUpdateOutcome(recovered === 'failed' ? 'failed' : 'timeout');
+      return;
+    }
+    const outcome = await pollUpdateStatus(result.obj?.runId ?? '');
+    onBusy({ busy: false });
+    if (outcome === 'success') {
+      await reloadAfterUpdate();
+      return;
+    }
+    showUpdateOutcome(outcome);
   }
 
   function confirmUpdate(build: RepoBuild) {
@@ -190,7 +256,7 @@ export default function PanelUpdateModal({ open, info, onClose, onBusy }: PanelU
       );
       if (msg?.success && msg.obj?.repo) {
         setRepo(msg.obj.repo);
-        setSelectedCommit(msg.obj.repo.latest?.commit || msg.obj.repo.currentCommit || '');
+        setSelectedCommit(defaultSelectedCommit(msg.obj.repo));
       }
     } finally {
       setLoading(false);

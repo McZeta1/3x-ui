@@ -310,6 +310,7 @@ func (a *ServerController) updatePanel(c *gin.Context) {
 // self-update (see updatePanel). Compare the returned runId against the one
 // updatePanel returned to tell this run's result apart from a stale one.
 func (a *ServerController) getUpdateStatus(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
 	jsonObj(c, a.panelService.GetUpdateStatus(), nil)
 }
 

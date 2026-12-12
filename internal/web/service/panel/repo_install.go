@@ -67,9 +67,11 @@ func (s *PanelService) installRepoBuild(branch string, build RepoBuild, reason s
 	if !acquireUpdateSlot(runID) {
 		return 0, errors.New("a panel update is already in progress")
 	}
+	writePendingStatus(runID)
 	launched := false
 	defer func() {
 		if !launched {
+			writeFailedStatus(runID)
 			releaseUpdateSlot()
 		}
 	}()
@@ -136,7 +138,6 @@ func (s *PanelService) installRepoBuild(branch string, build RepoBuild, reason s
 		_ = writeBuildMeta(currentBuildMetaPath(), current)
 		return 0, fmt.Errorf("write build identity: %w", err)
 	}
-	writePendingStatus(runID)
 	if err := launchRestartScript(runID, target, previousBinaryPath(), previousBuildMetaPath(), currentBuildMetaPath()); err != nil {
 		_ = copyFile(previousBinaryPath(), target, 0o755)
 		_ = writeBuildMeta(currentBuildMetaPath(), current)
@@ -152,9 +153,11 @@ func (s *PanelService) installRepoRollback(previous InstalledBuild, previousBin 
 	if !acquireUpdateSlot(runID) {
 		return 0, errors.New("a panel update is already in progress")
 	}
+	writePendingStatus(runID)
 	launched := false
 	defer func() {
 		if !launched {
+			writeFailedStatus(runID)
 			releaseUpdateSlot()
 		}
 	}()
@@ -185,7 +188,6 @@ func (s *PanelService) installRepoRollback(previous InstalledBuild, previousBin 
 		return 0, fmt.Errorf("write previous identity: %w", err)
 	}
 
-	writePendingStatus(runID)
 	if err := launchRestartScript(runID, target, previousBinaryPath(), previousBuildMetaPath(), currentBuildMetaPath()); err != nil {
 		_ = copyFile(previousBinaryPath(), target, 0o755)
 		_ = writeBuildMeta(currentBuildMetaPath(), current)
@@ -301,6 +303,17 @@ func writePendingStatus(runID int64) {
 	_ = os.WriteFile(config.GetUpdateStatusFilePath(), data, 0o600)
 }
 
+func writeFailedStatus(runID int64) {
+	status := PanelUpdateStatus{
+		RunID:      strconv.FormatInt(runID, 10),
+		State:      updateStateFailed,
+		ExitCode:   1,
+		FinishedAt: time.Now().Unix(),
+	}
+	data, _ := json.Marshal(status)
+	_ = os.WriteFile(config.GetUpdateStatusFilePath(), data, 0o600)
+}
+
 func restartScript(runID int64, target, previousBin, previousMeta, currentMeta, statusFile, service string, panelPID int) string {
 	return fmt.Sprintf(`#!/bin/sh
 set -u
@@ -316,6 +329,7 @@ restart() {
   if command -v service >/dev/null 2>&1; then service %s restart && return 0; fi
   return 1
 }
+sleep 1
 if kill -USR2 "%d" 2>/dev/null; then
   sleep 2
   if kill -0 "%d" 2>/dev/null; then
