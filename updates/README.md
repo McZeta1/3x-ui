@@ -50,3 +50,10 @@ systemctl, rc-service, or service.
 A branch whose `updates/index.json` is missing or unreachable is rendered as an
 empty build list with the fetch warning, not as a dialog error. The panel stays
 usable and the current version is unaffected.
+
+## Download budgets
+
+Panel metadata requests use a short timeout so the update dialog opens even when
+GitHub is slow. The build archive is tens of megabytes and has its own
+30-minute budget; a slow link must not fail with `Client.Timeout` while reading
+the body.
