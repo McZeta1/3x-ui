@@ -3,6 +3,16 @@
   "branch": "feat/v2-3.12.0",
   "builds": [
     {
+      "commit": "70bf7bf420aaba6bab034fdd85d37ba1d0ce2899",
+      "sourceCommit": "0900334b822045f352cd4c86cf9840dfad66ebbe",
+      "version": "3.12.0",
+      "message": "fix(panel): allow slow panel-build downloads",
+      "builtAt": "2026-12-12T21:50:14Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "2b5f70233e4dc786f11e47c518da7511d017797cf9cd965f50c1334d1d9c21b3",
+      "size": 28982241
+    },
+    {
       "commit": "b5113971e25bebe8ce5e2f1dd54a71030796d98a",
       "sourceCommit": "3b48da1a248aadb2a9072d280728ffc829131fd0",
       "version": "3.12.0",
