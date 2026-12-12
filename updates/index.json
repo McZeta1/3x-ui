@@ -3,6 +3,16 @@
   "branch": "feat/v2-3.12.0",
   "builds": [
     {
+      "commit": "bc5bb37cd0cb914f07b222a7e0cfc5bfd56b9c7c",
+      "sourceCommit": "456c6ef30e8c699d4b6eaf66b9ce293077737b2a",
+      "version": "3.12.0",
+      "message": "docs(panel): document separate update download budget",
+      "builtAt": "2026-12-12T21:50:55Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "4a24be82c791ffe6ac0785dcab33514b0881f3cb93742063e133f3858b9ae991",
+      "size": 28982373
+    },
+    {
       "commit": "70bf7bf420aaba6bab034fdd85d37ba1d0ce2899",
       "sourceCommit": "0900334b822045f352cd4c86cf9840dfad66ebbe",
       "version": "3.12.0",
