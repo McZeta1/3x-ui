@@ -1104,7 +1104,8 @@
         "delOrphans": "{count} klien tanpa inbound dihapus",
         "imported": "{count} klien diimpor",
         "importedMixed": "{ok} diimpor, {failed} dilewati",
-        "bulkLinksAppended": "{clients} klien diperbarui: {added} ditambahkan, {skipped} duplikat dilewati, {errors} klien tidak ditemukan."
+        "bulkLinksAppended": "{clients} klien diperbarui: {added} ditambahkan, {skipped} duplikat dilewati, {errors} klien tidak ditemukan.",
+        "expiryUpdated": "Expiry updated"
       },
       "renewMax": "Maksimum perpanjangan",
       "renewMaxDesc": "Berapa kali perpanjangan otomatis boleh berjalan sebelum klien dibiarkan kedaluwarsa. 0 berarti tanpa batas. Mengejar beberapa periode yang terlewat menghabiskan satu perpanjangan per periode.",
@@ -1172,7 +1173,9 @@
       "tabWhitelist": "Whitelist",
       "whitelistHint": "Select whitelist profiles to include in this client subscription. These profiles connect directly to the provider, bypassing the panel.",
       "noWhitelistProfiles": "No whitelist profiles have been added in the Happ JSON section yet.",
-      "subHappLinkColumn": "Happ JSON"
+      "subHappLinkColumn": "Happ JSON",
+      "setExpiry": "Expiry: +1 month",
+      "setExpiryConfirm": "Set the subscription expiry to {{date}} (one month from now)?"
     },
     "groups": {
       "name": "Nama",

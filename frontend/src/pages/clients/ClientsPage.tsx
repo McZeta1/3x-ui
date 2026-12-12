@@ -30,6 +30,7 @@ import {
 import type { ColumnsType, TableProps } from 'antd/es/table';
 import {
   CheckCircleOutlined,
+  CalendarOutlined,
   ClockCircleOutlined,
   DeleteOutlined,
   DisconnectOutlined,
@@ -73,6 +74,7 @@ import ClientSpeedTag, { isActiveSpeed } from '@/components/clients/ClientSpeedT
 import ClientCardComment from '@/components/clients/ClientCardComment';
 import AppSidebar from '@/layouts/AppSidebar';
 import { IntlUtil, SizeFormatter } from '@/utils';
+import { oneMonthFrom } from '@/lib/clients/expiry';
 import { setMessageInstance } from '@/utils/messageBus';
 import { LazyMount } from '@/components/utility';
 import {
@@ -720,7 +722,9 @@ export default function ClientsPage() {
       const ids = full?.inboundIds ?? (Array.isArray(row.inboundIds) ? row.inboundIds : []);
       setEditingAttachedIds([...ids]);
       setEditingExternalLinks(Array.isArray(full?.externalLinks) ? [...full.externalLinks] : []);
-      setEditingWhitelistIds(Array.isArray(full?.whitelistProfileIds) ? [...full.whitelistProfileIds] : []);
+      setEditingWhitelistIds(
+        Array.isArray(full?.whitelistProfileIds) ? [...full.whitelistProfileIds] : [],
+      );
       setEditingTunnelAllowedIPs(full?.tunnelAllowedIPs ?? {});
       setFormOpen(true);
     },
@@ -765,6 +769,27 @@ export default function ClientsPage() {
       });
     },
     [modal, t, resetTraffic, messageApi],
+  );
+
+  const onSetExpiry = useCallback(
+    (email: string) => {
+      const row = rowsByEmail.current.get(email);
+      if (!row?.email) return;
+      const expiry = oneMonthFrom();
+      modal.confirm({
+        title: `${t('pages.clients.setExpiry')} — ${row.email}`,
+        content: t('pages.clients.setExpiryConfirm', {
+          date: IntlUtil.formatDate(expiry, datepicker),
+        }),
+        okText: t('confirm'),
+        cancelText: t('cancel'),
+        onOk: async () => {
+          const msg = await update(row.email, { expiryTime: expiry });
+          if (msg?.success) messageApi.success(t('pages.clients.toasts.expiryUpdated'));
+        },
+      });
+    },
+    [modal, t, update, messageApi, datepicker],
   );
 
   const onShowInfo = useCallback(
@@ -1020,7 +1045,12 @@ export default function ClientsPage() {
     async (
       payload: Record<string, unknown> | { client: Record<string, unknown>; inboundIds: number[] },
       meta:
-        | { isEdit: false; email: string; externalLinks: ExternalLinkInput[]; whitelistProfileIds: number[] }
+        | {
+            isEdit: false;
+            email: string;
+            externalLinks: ExternalLinkInput[];
+            whitelistProfileIds: number[];
+          }
         | {
             isEdit: true;
             email: string;
@@ -1083,13 +1113,14 @@ export default function ClientsPage() {
       {
         title: t('pages.clients.actions'),
         key: 'actions',
-        width: 200,
+        width: 220,
         render: (_v, record) => (
           <ClientRowActions
             email={record.email}
             onShowQr={onShowQr}
             onShowInfo={onShowInfo}
             onResetTraffic={onResetTraffic}
+            onSetExpiry={onSetExpiry}
             onEdit={onEdit}
             onDelete={onDelete}
           />
@@ -1261,6 +1292,7 @@ export default function ClientsPage() {
       datepicker,
       trafficDiff,
       clientSpeed,
+      onSetExpiry,
     ],
   );
 
@@ -1886,6 +1918,16 @@ export default function ClientsPage() {
                                                 </>
                                               ),
                                               onClick: () => onResetTraffic(row.email),
+                                            },
+                                            {
+                                              key: 'set-expiry',
+                                              label: (
+                                                <>
+                                                  <CalendarOutlined aria-hidden />{' '}
+                                                  {t('pages.clients.setExpiry')}
+                                                </>
+                                              ),
+                                              onClick: () => onSetExpiry(row.email),
                                             },
                                             {
                                               key: 'edit',

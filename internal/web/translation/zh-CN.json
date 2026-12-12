@@ -1104,7 +1104,8 @@
         "delOrphans": "已删除 {count} 个未关联的客户端",
         "imported": "已导入 {count} 个客户端",
         "importedMixed": "已导入 {ok} 个，跳过 {failed} 个",
-        "bulkLinksAppended": "已更新 {clients} 个客户端：新增 {added} 条，跳过 {skipped} 条重复项，{errors} 个客户端未找到。"
+        "bulkLinksAppended": "已更新 {clients} 个客户端：新增 {added} 条，跳过 {skipped} 条重复项，{errors} 个客户端未找到。",
+        "expiryUpdated": "Expiry updated"
       },
       "renewMax": "最大续期次数",
       "renewMaxDesc": "自动续期最多可触发的次数，达到后客户端将自然到期。填 0 表示不限制。补齐多个错过的周期时，每个周期消耗一次续期。",
@@ -1172,7 +1173,9 @@
       "tabWhitelist": "Whitelist",
       "whitelistHint": "Select whitelist profiles to include in this client subscription. These profiles connect directly to the provider, bypassing the panel.",
       "noWhitelistProfiles": "No whitelist profiles have been added in the Happ JSON section yet.",
-      "subHappLinkColumn": "Happ JSON"
+      "subHappLinkColumn": "Happ JSON",
+      "setExpiry": "Expiry: +1 month",
+      "setExpiryConfirm": "Set the subscription expiry to {{date}} (one month from now)?"
     },
     "groups": {
       "name": "名称",

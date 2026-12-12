@@ -1104,7 +1104,8 @@
         "delOrphans": "Đã xóa {count} khách hàng không gắn inbound",
         "imported": "Đã nhập {count} khách hàng",
         "importedMixed": "Đã nhập {ok}, bỏ qua {failed}",
-        "bulkLinksAppended": "Đã cập nhật {clients} máy khách: thêm {added}, bỏ qua {skipped} mục trùng, không tìm thấy {errors} máy khách."
+        "bulkLinksAppended": "Đã cập nhật {clients} máy khách: thêm {added}, bỏ qua {skipped} mục trùng, không tìm thấy {errors} máy khách.",
+        "expiryUpdated": "Expiry updated"
       },
       "renewMax": "Số lần gia hạn tối đa",
       "renewMaxDesc": "Gia hạn tự động được phép chạy bao nhiêu lần trước khi để khách hàng hết hạn. 0 nghĩa là không giới hạn. Bù lại nhiều kỳ đã bỏ lỡ sẽ tiêu tốn một lần gia hạn cho mỗi kỳ.",
@@ -1172,7 +1173,9 @@
       "tabWhitelist": "Whitelist",
       "whitelistHint": "Select whitelist profiles to include in this client subscription. These profiles connect directly to the provider, bypassing the panel.",
       "noWhitelistProfiles": "No whitelist profiles have been added in the Happ JSON section yet.",
-      "subHappLinkColumn": "Happ JSON"
+      "subHappLinkColumn": "Happ JSON",
+      "setExpiry": "Expiry: +1 month",
+      "setExpiryConfirm": "Set the subscription expiry to {{date}} (one month from now)?"
     },
     "groups": {
       "name": "Tên",

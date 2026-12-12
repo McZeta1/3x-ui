@@ -1104,7 +1104,8 @@
         "delOrphans": "{count} کلاینت بدون اینباند حذف شد",
         "imported": "{count} کلاینت وارد شد",
         "importedMixed": "{ok} وارد شد، {failed} رد شد",
-        "bulkLinksAppended": "{clients} کلاینت به‌روزرسانی شد: {added} مورد افزوده، {skipped} مورد تکراری رد و {errors} کلاینت پیدا نشد."
+        "bulkLinksAppended": "{clients} کلاینت به‌روزرسانی شد: {added} مورد افزوده، {skipped} مورد تکراری رد و {errors} کلاینت پیدا نشد.",
+        "expiryUpdated": "Expiry updated"
       },
       "renewMax": "حداکثر تعداد تمدید",
       "renewMaxDesc": "تمدید خودکار حداکثر چند بار اجرا شود پیش از آنکه کلاینت منقضی بماند. مقدار ۰ یعنی بدون محدودیت. جبران چند دورهٔ ازدست‌رفته، برای هر دوره یک تمدید مصرف می‌کند.",
@@ -1172,7 +1173,9 @@
       "tabWhitelist": "Whitelist",
       "whitelistHint": "Select whitelist profiles to include in this client subscription. These profiles connect directly to the provider, bypassing the panel.",
       "noWhitelistProfiles": "No whitelist profiles have been added in the Happ JSON section yet.",
-      "subHappLinkColumn": "Happ JSON"
+      "subHappLinkColumn": "Happ JSON",
+      "setExpiry": "Expiry: +1 month",
+      "setExpiryConfirm": "Set the subscription expiry to {{date}} (one month from now)?"
     },
     "groups": {
       "name": "نام",

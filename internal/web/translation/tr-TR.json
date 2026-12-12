@@ -1104,7 +1104,8 @@
         "delOrphans": "{count} bağsız kullanıcı silindi",
         "imported": "{count} kullanıcı içe aktarıldı",
         "importedMixed": "{ok} içe aktarıldı, {failed} atlandı",
-        "bulkLinksAppended": "{clients} istemci güncellendi: {added} eklendi, {skipped} tekrar atlandı, {errors} istemci bulunamadı."
+        "bulkLinksAppended": "{clients} istemci güncellendi: {added} eklendi, {skipped} tekrar atlandı, {errors} istemci bulunamadı.",
+        "expiryUpdated": "Expiry updated"
       },
       "renewMax": "En fazla yenileme",
       "renewMaxDesc": "İstemcinin süresi dolmaya bırakılmadan önce otomatik yenilemenin kaç kez çalışabileceği. 0 sınırsız demektir. Kaçırılan birden fazla dönemi telafi etmek, dönem başına bir yenileme harcar.",
@@ -1172,7 +1173,9 @@
       "tabWhitelist": "Whitelist",
       "whitelistHint": "Select whitelist profiles to include in this client subscription. These profiles connect directly to the provider, bypassing the panel.",
       "noWhitelistProfiles": "No whitelist profiles have been added in the Happ JSON section yet.",
-      "subHappLinkColumn": "Happ JSON"
+      "subHappLinkColumn": "Happ JSON",
+      "setExpiry": "Expiry: +1 month",
+      "setExpiryConfirm": "Set the subscription expiry to {{date}} (one month from now)?"
     },
     "groups": {
       "name": "İsim",

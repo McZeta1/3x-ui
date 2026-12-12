@@ -2,6 +2,7 @@ import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Popover, Space, Tag, Tooltip } from 'antd';
 import {
+  CalendarOutlined,
   DeleteOutlined,
   EditOutlined,
   InfoCircleOutlined,
@@ -19,11 +20,12 @@ interface ClientRowActionsProps {
   onShowQr: (email: string) => void;
   onShowInfo: (email: string) => void;
   onResetTraffic: (email: string) => void;
+  onSetExpiry: (email: string) => void;
   onEdit: (email: string) => void;
   onDelete: (email: string) => void;
 }
 
-// Five Tooltip-wrapped buttons per row, none of which depend on traffic. Left
+// Six Tooltip-wrapped buttons per row, none of which depend on traffic. Left
 // inline they re-ran rc-tooltip's alignment machinery for every visible row on
 // every traffic push — 125 Tooltips on a 25-row page, five seconds apart.
 // Keyed on the email rather than the row object, because a push replaces the row
@@ -33,6 +35,7 @@ export const ClientRowActions = memo(function ClientRowActions({
   onShowQr,
   onShowInfo,
   onResetTraffic,
+  onSetExpiry,
   onEdit,
   onDelete,
 }: ClientRowActionsProps) {
@@ -67,6 +70,16 @@ export const ClientRowActions = memo(function ClientRowActions({
           icon={<RetweetOutlined aria-hidden />}
           aria-label={t('pages.inbounds.resetTraffic')}
           onClick={() => onResetTraffic(email)}
+        />
+      </Tooltip>
+      <Tooltip title={t('pages.clients.setExpiry')}>
+        <Button
+          size="small"
+          type="text"
+          style={ICON_BUTTON_STYLE}
+          icon={<CalendarOutlined aria-hidden />}
+          aria-label={t('pages.clients.setExpiry')}
+          onClick={() => onSetExpiry(email)}
         />
       </Tooltip>
       <Tooltip title={t('edit')}>
