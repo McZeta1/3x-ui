@@ -3,6 +3,16 @@
   "branch": "feat/v2-3.12.0",
   "builds": [
     {
+      "commit": "2e8e4a58af5e354f86c4885d042e40ed0573dc5c",
+      "sourceCommit": "9dbc7af8a114b7519a6f25521ebaea68d4b84f08",
+      "version": "3.12.0",
+      "message": "fix(panel): reload after a lost update response",
+      "builtAt": "2026-12-12T22:42:45Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "193f9367ed20ad08144095dc87dd3f287cc9606d936a36255c997335dc571364",
+      "size": 28986339
+    },
+    {
       "commit": "70d1bf778db241afa31f063e03e880849d411708",
       "sourceCommit": "292b0c33dc457fe6e500be1e6cb1ab022dc83665",
       "version": "3.12.0",
