@@ -3,6 +3,16 @@
   "branch": "feat/v2-3.12.0",
   "builds": [
     {
+      "commit": "8a993e615d700a5dfd62cc0c53a26b59a35d07d3",
+      "sourceCommit": "c4ee252290c6f41e2f0a14d2114c224e357dd20f",
+      "version": "3.12.0",
+      "message": "fix(panel): explain a missing update channel and bypass cached info",
+      "builtAt": "2026-12-12T20:41:49Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "5da537fc5b89bf1ebe46ce283bf23d1bd92dd392a52a1ebf8be62eeb6a822b99",
+      "size": 28980746
+    },
+    {
       "commit": "03c77d48c386809ed6af544d711f8b8a131b6d3f",
       "sourceCommit": "6b846a3902d660232b73ee98fb4c724f7f9db197",
       "version": "3.12.0",
