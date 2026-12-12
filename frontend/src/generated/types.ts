@@ -672,6 +672,7 @@ export interface ClientSlim {
   totalGB: number;
   traffic?: ClientTraffic | null;
   updatedAt: number;
+  whitelistProfileIds: number[];
 }
 
 export interface ClientTraffic {

@@ -1171,11 +1171,14 @@
       "fieldGroup": "Grup",
       "changes": "Değişiklikler",
       "tabWhitelist": "Whitelist",
-      "whitelistHint": "Select whitelist profiles to include in this client subscription. These profiles connect directly to the provider, bypassing the panel.",
+      "whitelistHint": "The whitelist is enabled as a whole: all available connections at once. Individual selection is not available.",
       "noWhitelistProfiles": "No whitelist profiles have been added in the Happ JSON section yet.",
       "subHappLinkColumn": "Happ JSON",
       "setExpiry": "Expiry: +1 month",
-      "setExpiryConfirm": "Set the subscription expiry to {date} (one month from now)?"
+      "setExpiryConfirm": "Set the subscription expiry to {date} (one month from now)?",
+      "whitelistAll": "Entire whitelist",
+      "whitelistEnabled": "Whitelist enabled",
+      "whitelistDisabled": "Whitelist disabled"
     },
     "groups": {
       "name": "İsim",

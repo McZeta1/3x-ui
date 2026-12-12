@@ -706,6 +706,7 @@ export const ClientSlimSchema = z.object({
   totalGB: z.number().int(),
   traffic: z.lazy(() => ClientTrafficSchema).nullable().optional(),
   updatedAt: z.number().int(),
+  whitelistProfileIds: z.array(z.number().int()),
 });
 export type ClientSlim = z.infer<typeof ClientSlimSchema>;
 

@@ -2882,6 +2882,15 @@ export const SCHEMAS: Record<string, unknown> = {
         "example": 1735100000000,
         "format": "int64",
         "type": "integer"
+      },
+      "whitelistProfileIds": {
+        "example": [
+          2
+        ],
+        "items": {
+          "type": "integer"
+        },
+        "type": "array"
       }
     },
     "required": [
@@ -2898,7 +2907,8 @@ export const SCHEMAS: Record<string, unknown> = {
       "resetWeekday",
       "subId",
       "totalGB",
-      "updatedAt"
+      "updatedAt",
+      "whitelistProfileIds"
     ],
     "type": "object"
   },

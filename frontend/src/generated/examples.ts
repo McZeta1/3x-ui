@@ -628,7 +628,10 @@ export const EXAMPLES: Record<string, unknown> = {
         "subId": "abcd1234",
         "totalGB": 53687091200,
         "traffic": null,
-        "updatedAt": 1735100000000
+        "updatedAt": 1735100000000,
+        "whitelistProfileIds": [
+          2
+        ]
       }
     ],
     "page": 1,
@@ -746,7 +749,10 @@ export const EXAMPLES: Record<string, unknown> = {
     "subId": "abcd1234",
     "totalGB": 53687091200,
     "traffic": null,
-    "updatedAt": 1735100000000
+    "updatedAt": 1735100000000,
+    "whitelistProfileIds": [
+      2
+    ]
   },
   "ClientTraffic": {
     "down": 2097152,

@@ -2908,6 +2908,15 @@
             "example": 1735100000000,
             "format": "int64",
             "type": "integer"
+          },
+          "whitelistProfileIds": {
+            "example": [
+              2
+            ],
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -2924,7 +2933,8 @@
           "resetWeekday",
           "subId",
           "totalGB",
-          "updatedAt"
+          "updatedAt",
+          "whitelistProfileIds"
         ],
         "type": "object"
       },
@@ -10242,7 +10252,10 @@
                         "subId": "abcd1234",
                         "totalGB": 53687091200,
                         "traffic": null,
-                        "updatedAt": 1735100000000
+                        "updatedAt": 1735100000000,
+                        "whitelistProfileIds": [
+                          2
+                        ]
                       }
                     ],
                     "page": 1,

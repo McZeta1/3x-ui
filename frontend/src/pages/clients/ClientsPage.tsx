@@ -1,6 +1,7 @@
 import { lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useLocation, useSearchParams } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
   Badge,
@@ -73,7 +74,7 @@ import ClientTrafficCell from '@/components/clients/ClientTrafficCell';
 import ClientSpeedTag, { isActiveSpeed } from '@/components/clients/ClientSpeedTag';
 import ClientCardComment from '@/components/clients/ClientCardComment';
 import AppSidebar from '@/layouts/AppSidebar';
-import { IntlUtil, SizeFormatter } from '@/utils';
+import { HttpUtil, IntlUtil, SizeFormatter } from '@/utils';
 import { oneMonthFrom } from '@/lib/clients/expiry';
 import { setMessageInstance } from '@/utils/messageBus';
 import { LazyMount } from '@/components/utility';
@@ -398,6 +399,23 @@ export default function ClientsPage() {
   const hostsError = hosts.length > 0 ? '' : hostsFetchError;
 
   const [togglingEmail, setTogglingEmail] = useState<string | null>(null);
+  const [whitelistSavingEmail, setWhitelistSavingEmail] = useState<string | null>(null);
+  const { data: whitelistProfiles = [] } = useQuery({
+    queryKey: ['clients', 'whitelistProfiles'],
+    queryFn: async () => {
+      const msg = await HttpUtil.get<{ id: number }[]>(
+        '/panel/api/clients/whitelistProfiles',
+        undefined,
+        { silent: true },
+      );
+      return msg?.success && Array.isArray(msg.obj) ? msg.obj : [];
+    },
+    staleTime: 5 * 60_000,
+  });
+  const whitelistProfileIds = useMemo(
+    () => whitelistProfiles.map((profile) => profile.id),
+    [whitelistProfiles],
+  );
   const [formOpen, setFormOpen] = useState(false);
   const [formMode, setFormMode] = useState<'add' | 'edit'>('add');
   const [editingClient, setEditingClient] = useState<ClientRecord | null>(null);
@@ -790,6 +808,24 @@ export default function ClientsPage() {
       });
     },
     [modal, t, update, messageApi, datepicker],
+  );
+
+  const onToggleWhitelist = useCallback(
+    async (row: ClientRecord, enabled: boolean) => {
+      if (whitelistProfileIds.length === 0) return;
+      setWhitelistSavingEmail(row.email);
+      try {
+        const msg = await setWhitelistProfiles(row.email, enabled ? whitelistProfileIds : []);
+        if (msg?.success) {
+          messageApi.success(
+            t(enabled ? 'pages.clients.whitelistEnabled' : 'pages.clients.whitelistDisabled'),
+          );
+        }
+      } finally {
+        setWhitelistSavingEmail(null);
+      }
+    },
+    [whitelistProfileIds, setWhitelistProfiles, messageApi, t],
   );
 
   const onShowInfo = useCallback(
@@ -1231,6 +1267,36 @@ export default function ClientsPage() {
         },
       },
       {
+        title: t('pages.clients.tabWhitelist'),
+        key: 'whitelist',
+        width: 110,
+        align: 'center',
+        render: (_v, record) => {
+          const selected = record.whitelistProfileIds ?? [];
+          const allSelected =
+            whitelistProfileIds.length > 0 &&
+            whitelistProfileIds.every((id) => selected.includes(id));
+          const someSelected = selected.length > 0 && !allSelected;
+          return (
+            <Tooltip
+              title={
+                whitelistProfileIds.length === 0
+                  ? t('pages.clients.noWhitelistProfiles')
+                  : t('pages.clients.tabWhitelist')
+              }
+            >
+              <Checkbox
+                checked={allSelected}
+                indeterminate={someSelected}
+                disabled={whitelistProfileIds.length === 0 || whitelistSavingEmail === record.email}
+                aria-label={t('pages.clients.tabWhitelist')}
+                onChange={(event) => void onToggleWhitelist(record, event.target.checked)}
+              />
+            </Tooltip>
+          );
+        },
+      },
+      {
         title: t('pages.clients.traffic'),
         key: 'traffic',
         width: 300,
@@ -1293,6 +1359,9 @@ export default function ClientsPage() {
       trafficDiff,
       clientSpeed,
       onSetExpiry,
+      onToggleWhitelist,
+      whitelistProfileIds,
+      whitelistSavingEmail,
     ],
   );
 
