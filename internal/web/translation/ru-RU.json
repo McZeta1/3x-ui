@@ -1175,7 +1175,7 @@
       "noWhitelistProfiles": "В разделе Happ JSON ещё нет профилей белого списка.",
       "subHappLinkColumn": "Happ JSON",
       "setExpiry": "Срок: +1 месяц",
-      "setExpiryConfirm": "Установить срок действия подписки до {{date}} (ровно через месяц)?"
+      "setExpiryConfirm": "Установить срок действия подписки до {date} (ровно через месяц)?"
     },
     "groups": {
       "name": "Имя",

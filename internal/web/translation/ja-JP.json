@@ -1175,7 +1175,7 @@
       "noWhitelistProfiles": "No whitelist profiles have been added in the Happ JSON section yet.",
       "subHappLinkColumn": "Happ JSON",
       "setExpiry": "Expiry: +1 month",
-      "setExpiryConfirm": "Set the subscription expiry to {{date}} (one month from now)?"
+      "setExpiryConfirm": "Set the subscription expiry to {date} (one month from now)?"
     },
     "groups": {
       "name": "名前",
