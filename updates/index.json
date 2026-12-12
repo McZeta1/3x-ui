@@ -3,6 +3,16 @@
   "branch": "feat/v2-3.12.0",
   "builds": [
     {
+      "commit": "70d1bf778db241afa31f063e03e880849d411708",
+      "sourceCommit": "292b0c33dc457fe6e500be1e6cb1ab022dc83665",
+      "version": "3.12.0",
+      "message": "fix(clients): interpolate the expiry confirmation date",
+      "builtAt": "2026-12-12T22:28:20Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "34bd3abea80948e27b5fbda85e1c65f294b4bf069182cb3a585fba7fee2e48ec",
+      "size": 28984882
+    },
+    {
       "commit": "3c91c7ce9241f1df0f2c2304aea962177d335129",
       "sourceCommit": "a8e40e0440f908b53cc0a1152883c6037644e974",
       "version": "3.12.0",
