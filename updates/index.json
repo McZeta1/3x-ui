@@ -3,6 +3,16 @@
   "branch": "feat/v2-3.12.0",
   "builds": [
     {
+      "commit": "877b4a764d74dca9232c2ade50050eac482eed8c",
+      "sourceCommit": "530606e3e721f1fdde1acbe295febd1f59e09f21",
+      "version": "3.12.0",
+      "message": "docs(panel): describe update status recovery",
+      "builtAt": "2026-12-12T22:43:22Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "675120521d1a68d4cbc9e240bfb69d29e17370b5c55df2dbca8952307e305e3b",
+      "size": 28986368
+    },
+    {
       "commit": "2e8e4a58af5e354f86c4885d042e40ed0573dc5c",
       "sourceCommit": "9dbc7af8a114b7519a6f25521ebaea68d4b84f08",
       "version": "3.12.0",
