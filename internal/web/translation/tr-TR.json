@@ -308,7 +308,8 @@
       "rollbackDialog": "Restore the previous panel build?",
       "rollbackDialogDesc": "The panel will create a backup and restart. The build you are leaving becomes the new previous build.",
       "repoUnavailable": "Could not read the update repository. Check the panel logs and network access.",
-      "backupDir": "Folder: {dir}"
+      "backupDir": "Folder: {dir}",
+      "repoUnsupported": "The panel backend did not return the update channel. The frontend and backend appear to be from different builds: install the current full archive and restart the panel."
     },
     "inbounds": {
       "totalDownUp": "Toplam Gönderilen/Alınan",

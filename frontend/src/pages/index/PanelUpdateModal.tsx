@@ -186,7 +186,7 @@ export default function PanelUpdateModal({ open, info, onClose, onBusy }: PanelU
     setLoading(true);
     try {
       const msg = await HttpUtil.get<PanelUpdateInfo>(
-        `/panel/api/server/getPanelUpdateInfo?branch=${encodeURIComponent(branch)}`,
+        `/panel/api/server/getPanelUpdateInfo?branch=${encodeURIComponent(branch)}&_=${Date.now()}`,
       );
       if (msg?.success && msg.obj?.repo) {
         setRepo(msg.obj.repo);
@@ -220,7 +220,13 @@ export default function PanelUpdateModal({ open, info, onClose, onBusy }: PanelU
         ))}
 
         {!repo ? (
-          <Alert type="warning" showIcon title={t('pages.index.repoUnavailable')} />
+          <Alert
+            type="warning"
+            showIcon
+            title={t(
+              info.repoError ? 'pages.index.repoUnavailable' : 'pages.index.repoUnsupported',
+            )}
+          />
         ) : (
           <>
             <div className="version-list">

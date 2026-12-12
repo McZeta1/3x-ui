@@ -40,6 +40,24 @@ const repo = {
 };
 
 describe('panel update modal', () => {
+  it('explains a backend that has no update channel', () => {
+    renderWithProviders(
+      <PanelUpdateModal
+        open
+        info={{
+          currentVersion: '3.12.0',
+          latestVersion: '3.12.0',
+          updateAvailable: false,
+        }}
+        onClose={vi.fn()}
+        onBusy={vi.fn()}
+      />,
+    );
+    expect(
+      screen.getByText(/frontend and backend appear to be from different builds/),
+    ).toBeTruthy();
+  });
+
   it('renders a closed channel whose lists are null', () => {
     const nullRepo = {
       ...repo,

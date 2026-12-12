@@ -210,6 +210,7 @@ func (a *ServerController) getXrayVersion(c *gin.Context) {
 
 // getPanelUpdateInfo retrieves the current and latest panel version.
 func (a *ServerController) getPanelUpdateInfo(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
 	info, err := a.panelService.GetUpdateInfo()
 	if err != nil {
 		logger.Debug("panel update check failed:", err)
@@ -221,9 +222,13 @@ func (a *ServerController) getPanelUpdateInfo(c *gin.Context) {
 	}
 	repo, repoErr := a.panelService.GetRepoUpdateInfo(c.Query("branch"))
 	if repoErr != nil {
+		logger.Warning("repo update info failed:", repoErr)
 		info.RepoError = repoErr.Error()
 	} else {
 		info.Repo = repo
+		for _, warning := range repo.Warnings {
+			logger.Warning("repo update warning:", warning)
+		}
 	}
 	jsonObj(c, info, nil)
 }
