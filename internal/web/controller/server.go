@@ -211,24 +211,55 @@ func (a *ServerController) getXrayVersion(c *gin.Context) {
 // getPanelUpdateInfo retrieves the current and latest panel version.
 func (a *ServerController) getPanelUpdateInfo(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
-	info, err := a.panelService.GetUpdateInfo()
-	if err != nil {
-		logger.Debug("panel update check failed:", err)
-		info = &panel.PanelUpdateInfo{
-			Channel:        "stable",
-			CurrentVersion: config.GetBaseVersion(),
-			LatestVersion:  config.GetBaseVersion(),
-		}
+	info := &panel.PanelUpdateInfo{
+		Channel:        "stable",
+		CurrentVersion: config.GetBaseVersion(),
+		LatestVersion:  config.GetBaseVersion(),
 	}
-	repo, repoErr := a.panelService.GetRepoUpdateInfo(c.Query("branch"))
-	if repoErr != nil {
-		logger.Warning("repo update info failed:", repoErr)
-		info.RepoError = repoErr.Error()
-	} else {
-		info.Repo = repo
-		for _, warning := range repo.Warnings {
-			logger.Warning("repo update warning:", warning)
+	type officialResult struct {
+		info *panel.PanelUpdateInfo
+		err  error
+	}
+	officialCh := make(chan officialResult, 1)
+	go func() {
+		got, err := a.panelService.GetUpdateInfo()
+		officialCh <- officialResult{info: got, err: err}
+	}()
+	select {
+	case result := <-officialCh:
+		if result.err != nil {
+			logger.Debug("panel update check failed:", result.err)
+		} else if result.info != nil {
+			info = result.info
 		}
+	case <-time.After(2 * time.Second):
+		logger.Warning("panel update check timed out; returning cached/local version")
+	}
+
+	type repoResult struct {
+		info *panel.RepoUpdateInfo
+		err  error
+	}
+	branch := c.Query("branch")
+	repoCh := make(chan repoResult, 1)
+	go func() {
+		got, err := a.panelService.GetRepoUpdateInfo(branch)
+		repoCh <- repoResult{info: got, err: err}
+	}()
+	select {
+	case result := <-repoCh:
+		if result.err != nil {
+			logger.Warning("repo update info failed:", result.err)
+			info.RepoError = result.err.Error()
+		} else {
+			info.Repo = result.info
+			for _, warning := range result.info.Warnings {
+				logger.Warning("repo update warning:", warning)
+			}
+		}
+	case <-time.After(5 * time.Second):
+		logger.Warning("repo update info timed out; check the panel outbound/network")
+		info.RepoError = "update repository request timed out; check the panel outbound and network access"
 	}
 	jsonObj(c, info, nil)
 }

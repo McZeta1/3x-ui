@@ -479,7 +479,7 @@ func fetchPanelRelease(tag string) (*service.Release, error) {
 	if tag != "" {
 		url = "https://api.github.com/repos/MHSanaei/3x-ui/releases/tags/" + tag
 	}
-	client := (&service.SettingService{}).NewProxiedHTTPClient(10 * time.Second)
+	client := (&service.SettingService{}).NewProxiedHTTPClient(5 * time.Second)
 	req, reqErr := http.NewRequestWithContext(context.Background(), http.MethodGet, url, nil)
 	if reqErr != nil {
 		return nil, reqErr

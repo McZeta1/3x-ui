@@ -130,7 +130,7 @@ func repoAPIURL(path string) string {
 }
 
 func repoHTTPClient() *http.Client {
-	return (&service.SettingService{}).NewProxiedHTTPClient(20 * time.Second)
+	return (&service.SettingService{}).NewProxiedHTTPClient(6 * time.Second)
 }
 
 func repoGetJSON(rawURL string, limit int64, dst any) error {
