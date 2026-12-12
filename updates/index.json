@@ -3,6 +3,16 @@
   "branch": "feat/v2-3.12.0",
   "builds": [
     {
+      "commit": "af09c836c6f145ca7f2156210c5272ea53630a72",
+      "sourceCommit": "277206d3a7c8e55175e832ceb35fb9f2ee1d01c9",
+      "version": "3.12.0",
+      "message": "fix(panel): bound the update-info request when GitHub is unreachable",
+      "builtAt": "2026-12-12T21:03:16Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "1bb201f94756ec5ca72ba5369941af4b11d75c3ddf427e013925665bf3046aae",
+      "size": 28980101
+    },
+    {
       "commit": "8a993e615d700a5dfd62cc0c53a26b59a35d07d3",
       "sourceCommit": "c4ee252290c6f41e2f0a14d2114c224e357dd20f",
       "version": "3.12.0",
