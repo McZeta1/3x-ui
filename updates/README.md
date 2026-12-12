@@ -57,3 +57,10 @@ Panel metadata requests use a short timeout so the update dialog opens even when
 GitHub is slow. The build archive is tens of megabytes and has its own
 30-minute budget; a slow link must not fail with `Client.Timeout` while reading
 the body.
+
+## Update status and reload
+
+The updater records `pending` before the download and `failed` if installation
+aborts, so the modal can follow a run even when the POST response is lost while
+the panel re-execs. The restart script waits briefly before re-exec, and the
+modal falls back to polling the run id and reloading on success.
