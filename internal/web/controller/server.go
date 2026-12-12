@@ -220,6 +220,17 @@ func (a *ServerController) getPanelUpdateInfo(c *gin.Context) {
 		info *panel.PanelUpdateInfo
 		err  error
 	}
+	deadline := time.Now().Add(6 * time.Second)
+	branch := c.Query("branch")
+	type repoResult struct {
+		info *panel.RepoUpdateInfo
+		err  error
+	}
+	repoCh := make(chan repoResult, 1)
+	go func() {
+		got, err := a.panelService.GetRepoUpdateInfo(branch)
+		repoCh <- repoResult{info: got, err: err}
+	}()
 	officialCh := make(chan officialResult, 1)
 	go func() {
 		got, err := a.panelService.GetUpdateInfo()
@@ -236,16 +247,10 @@ func (a *ServerController) getPanelUpdateInfo(c *gin.Context) {
 		logger.Warning("panel update check timed out; returning cached/local version")
 	}
 
-	type repoResult struct {
-		info *panel.RepoUpdateInfo
-		err  error
+	repoWait := time.Until(deadline)
+	if repoWait < 0 {
+		repoWait = 0
 	}
-	branch := c.Query("branch")
-	repoCh := make(chan repoResult, 1)
-	go func() {
-		got, err := a.panelService.GetRepoUpdateInfo(branch)
-		repoCh <- repoResult{info: got, err: err}
-	}()
 	select {
 	case result := <-repoCh:
 		if result.err != nil {
@@ -257,7 +262,7 @@ func (a *ServerController) getPanelUpdateInfo(c *gin.Context) {
 				logger.Warning("repo update warning:", warning)
 			}
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(repoWait):
 		logger.Warning("repo update info timed out; check the panel outbound/network")
 		info.RepoError = "update repository request timed out; check the panel outbound and network access"
 	}
