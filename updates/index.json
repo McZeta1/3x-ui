@@ -3,6 +3,16 @@
   "branch": "feat/v2-3.12.0",
   "builds": [
     {
+      "commit": "62fb3eced02023f50be50f1d809413406e42b2e0",
+      "sourceCommit": "b62d250ec258f17bdd633f7fd4b6015420624421",
+      "version": "3.12.0",
+      "message": "feat(clients): add an all-or-nothing whitelist column",
+      "builtAt": "2026-12-12T23:05:52Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "5aaafbf795706f0dd438095209bc08257756ae62a5b8572d458b0b9005bf8820",
+      "size": 28987697
+    },
+    {
       "commit": "877b4a764d74dca9232c2ade50050eac482eed8c",
       "sourceCommit": "530606e3e721f1fdde1acbe295febd1f59e09f21",
       "version": "3.12.0",
