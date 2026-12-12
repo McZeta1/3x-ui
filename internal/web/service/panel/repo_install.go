@@ -204,8 +204,10 @@ func buildIdentity(build RepoBuild) string {
 }
 
 func downloadRepoArchive(build RepoBuild, dest string) error {
-	client := repoHTTPClient()
-	rawURL := repoArchiveURL(build)
+	return downloadRepoArchiveFromURL(repoArchiveURL(build), build, dest, repoDownloadClient())
+}
+
+func downloadRepoArchiveFromURL(rawURL string, build RepoBuild, dest string, client *http.Client) error {
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, rawURL, nil)
 	if err != nil {
 		return err

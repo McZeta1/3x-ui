@@ -28,6 +28,11 @@ const (
 	repoArchiveLimit  = 200 << 20
 	repoCacheTTL      = 2 * time.Minute
 	panelBackupLimit  = 5
+
+	// Metadata requests are small; archives are tens of megabytes and may be
+	// downloaded over a slow link, so they must not share this deadline.
+	repoMetadataTimeout = 6 * time.Second
+	repoDownloadTimeout = 30 * time.Minute
 )
 
 var (
@@ -130,7 +135,11 @@ func repoAPIURL(path string) string {
 }
 
 func repoHTTPClient() *http.Client {
-	return (&service.SettingService{}).NewProxiedHTTPClient(6 * time.Second)
+	return (&service.SettingService{}).NewProxiedHTTPClient(repoMetadataTimeout)
+}
+
+func repoDownloadClient() *http.Client {
+	return (&service.SettingService{}).NewProxiedHTTPClient(repoDownloadTimeout)
 }
 
 func repoGetJSON(rawURL string, limit int64, dst any) error {
