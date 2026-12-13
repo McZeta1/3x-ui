@@ -60,6 +60,8 @@ type AllSetting struct {
 	SubCalendarExpireInclusive bool   `json:"subCalendarExpireInclusive" form:"subCalendarExpireInclusive"`
 	SubExpiredTemplate         string `json:"subExpiredTemplate" form:"subExpiredTemplate"`
 	SubTrafficDepletedTemplate string `json:"subTrafficDepletedTemplate" form:"subTrafficDepletedTemplate"`
+	SubHwidLimitTemplate       string `json:"subHwidLimitTemplate" form:"subHwidLimitTemplate"`
+	SubDisabledTemplate        string `json:"subDisabledTemplate" form:"subDisabledTemplate"`
 	Datepicker                 string `json:"datepicker" form:"datepicker"`
 
 	TgBotEnable     bool   `json:"tgBotEnable" form:"tgBotEnable"`
@@ -145,25 +147,34 @@ type AllSetting struct {
 	SubRateLimit                int    `json:"subRateLimit" form:"subRateLimit" validate:"gte=1,lte=1000"`
 	ExternalTrafficInformEnable bool   `json:"externalTrafficInformEnable" form:"externalTrafficInformEnable"`
 	ExternalTrafficInformURI    string `json:"externalTrafficInformURI" form:"externalTrafficInformURI"`
+	TrafficInformInterval       int    `json:"externalTrafficInformInterval" form:"externalTrafficInformInterval" example:"5"`
 	RestartXrayOnClientDisable  bool   `json:"restartXrayOnClientDisable" form:"restartXrayOnClientDisable"`
-	SubEncrypt                  bool   `json:"subEncrypt" form:"subEncrypt"`
-	SubURI                      string `json:"subURI" form:"subURI"`
-	SubJsonPath                 string `json:"subJsonPath" form:"subJsonPath"`
-	SubJsonURI                  string `json:"subJsonURI" form:"subJsonURI"`
-	SubClashEnable              bool   `json:"subClashEnable" form:"subClashEnable"`
-	SubClashPath                string `json:"subClashPath" form:"subClashPath"`
-	SubClashURI                 string `json:"subClashURI" form:"subClashURI"`
-	SubClashEnableRouting       bool   `json:"subClashEnableRouting" form:"subClashEnableRouting"`
-	SubClashRules               string `json:"subClashRules" form:"subClashRules"`
-	SubClashRemoteDNS           bool   `json:"subClashRemoteDNS" form:"subClashRemoteDNS"`
-	SubJsonMux                  string `json:"subJsonMux" form:"subJsonMux"`
-	SubJsonRules                string `json:"subJsonRules" form:"subJsonRules"`
-	SubJsonRoutingRules         string `json:"subJsonRoutingRules" form:"subJsonRoutingRules"`
-	SubJsonDns                  string `json:"subJsonDns" form:"subJsonDns"`
-	SubJsonFinalMask            string `json:"subJsonFinalMask" form:"subJsonFinalMask"`
-	SubJsonObservatory          string `json:"subJsonObservatory" form:"subJsonObservatory"`
-	SubThemeDir                 string `json:"subThemeDir" form:"subThemeDir"`
-	SubHideSettings             bool   `json:"subHideSettings" form:"subHideSettings"`
+
+	InboundHealthEnable    bool `json:"inboundHealthEnable" form:"inboundHealthEnable"`
+	InboundHealthInterval  int  `json:"inboundHealthInterval" form:"inboundHealthInterval" validate:"omitempty,gte=1,lte=1440" example:"5"`
+	InboundHealthThreshold int  `json:"inboundHealthThreshold" form:"inboundHealthThreshold" validate:"omitempty,gte=1,lte=100" example:"50"`
+
+	RestartOnClientDepleted *bool `json:"restartXrayOnClientDepleted,omitempty" form:"restartXrayOnClientDepleted"`
+	NodeTrafficFetchTimeout int   `json:"nodeTrafficFetchTimeout" form:"nodeTrafficFetchTimeout" example:"4"`
+
+	SubEncrypt            bool   `json:"subEncrypt" form:"subEncrypt"`
+	SubURI                string `json:"subURI" form:"subURI"`
+	SubJsonPath           string `json:"subJsonPath" form:"subJsonPath"`
+	SubJsonURI            string `json:"subJsonURI" form:"subJsonURI"`
+	SubClashEnable        bool   `json:"subClashEnable" form:"subClashEnable"`
+	SubClashPath          string `json:"subClashPath" form:"subClashPath"`
+	SubClashURI           string `json:"subClashURI" form:"subClashURI"`
+	SubClashEnableRouting bool   `json:"subClashEnableRouting" form:"subClashEnableRouting"`
+	SubClashRules         string `json:"subClashRules" form:"subClashRules"`
+	SubClashRemoteDNS     bool   `json:"subClashRemoteDNS" form:"subClashRemoteDNS"`
+	SubJsonMux            string `json:"subJsonMux" form:"subJsonMux"`
+	SubJsonRules          string `json:"subJsonRules" form:"subJsonRules"`
+	SubJsonRoutingRules   string `json:"subJsonRoutingRules" form:"subJsonRoutingRules"`
+	SubJsonDns            string `json:"subJsonDns" form:"subJsonDns"`
+	SubJsonFinalMask      string `json:"subJsonFinalMask" form:"subJsonFinalMask"`
+	SubJsonObservatory    string `json:"subJsonObservatory" form:"subJsonObservatory"`
+	SubThemeDir           string `json:"subThemeDir" form:"subThemeDir"`
+	SubHideSettings       bool   `json:"subHideSettings" form:"subHideSettings"`
 
 	// Happ client customization settings (app-management / routing / UX).
 	SubHappAutoDetect          bool   `json:"subHappAutoDetect" form:"subHappAutoDetect"`

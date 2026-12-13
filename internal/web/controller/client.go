@@ -3,6 +3,7 @@ package controller
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -36,16 +37,18 @@ func parseInboundIdsQuery(raw string) []int {
 }
 
 type ClientController struct {
-	clientService  service.ClientService
-	inboundService service.InboundService
-	xrayService    service.XrayService
-	settingService service.SettingService
-	happGenerator  service.HappLinkGenerator
+	clientService      service.ClientService
+	inboundService     service.InboundService
+	xrayService        service.XrayService
+	settingService     service.SettingService
+	happGenerator      service.HappLinkGenerator
+	happProfileService *service.HappProfileSubscriptionService
 }
 
 func NewClientController(g *gin.RouterGroup) *ClientController {
 	a := &ClientController{}
 	a.happGenerator = service.NewHappService(&a.clientService, &a.settingService)
+	a.happProfileService = service.NewHappProfileSubscriptionService()
 	a.initRouter(g)
 	return a
 }
@@ -53,6 +56,7 @@ func NewClientController(g *gin.RouterGroup) *ClientController {
 func (a *ClientController) initRouter(g *gin.RouterGroup) {
 	g.GET("/list", a.list)
 	g.GET("/list/paged", a.listPaged)
+	g.GET("/attachCandidates", a.attachCandidates)
 	g.GET("/get", a.get)
 	g.GET("/get/:email", a.get)
 	g.GET("/get/subId/:subId", a.getBySubId)
@@ -61,6 +65,7 @@ func (a *ClientController) initRouter(g *gin.RouterGroup) {
 	g.GET("/usageHistory/:email", a.getUsageHistory)
 	g.GET("/subLinks/:subId", a.getSubLinks)
 	g.GET("/links/:email", a.getClientLinks)
+	g.GET("/whitelistProfiles", a.listWhitelistProfiles)
 	g.POST("/happLink/:id", a.generateHappLink)
 
 	g.POST("/add", a.create)
@@ -72,6 +77,7 @@ func (a *ClientController) initRouter(g *gin.RouterGroup) {
 	g.POST("/:email/attach", a.attach)
 	g.POST("/:email/detach", a.detach)
 	g.POST("/:email/externalLinks", a.setExternalLinks)
+	g.POST("/:email/whitelistProfiles", a.setClientWhitelistProfiles)
 	g.GET("/wireguardDevices", a.wireguardDevices)
 	g.POST("/wireguardDevices", a.addWireguardDevice)
 	g.PUT("/wireguardDevices/limit", a.setWireguardDeviceLimit)
@@ -88,6 +94,7 @@ func (a *ClientController) initRouter(g *gin.RouterGroup) {
 	g.POST("/bulkDel", a.bulkDelete)
 	g.POST("/bulkCreate", a.bulkCreate)
 	g.POST("/bulkAttach", a.bulkAttach)
+	g.GET("/bulkAttach/:id", a.attachStatus)
 	g.POST("/bulkDetach", a.bulkDetach)
 	g.POST("/bulkResetTraffic", a.bulkResetTraffic)
 	g.POST("/resetTraffic/:email", a.resetTrafficByEmail)
@@ -138,12 +145,30 @@ func (a *ClientController) listPaged(c *gin.Context) {
 	jsonObj(c, resp, nil)
 }
 
+func (a *ClientController) attachCandidates(c *gin.Context) {
+	var params service.AttachCandidateParams
+	if err := c.ShouldBindQuery(&params); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
+		return
+	}
+	result, err := a.clientService.ListAttachCandidates(c.Request.Context(), params)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
+		return
+	}
+	jsonObj(c, result, nil)
+}
+
 func (a *ClientController) buildClientPayload(rec *model.ClientRecord) (gin.H, error) {
 	inboundIds, err := a.clientService.GetInboundIdsForRecord(rec.Id)
 	if err != nil {
 		return nil, err
 	}
 	externalLinks, err := a.clientService.GetExternalLinksForRecord(rec.Id)
+	if err != nil {
+		return nil, err
+	}
+	whitelistIDs, err := a.happProfileService.GetClientWhitelistProfileIDs(rec.Id)
 	if err != nil {
 		return nil, err
 	}
@@ -161,11 +186,12 @@ func (a *ClientController) buildClientPayload(rec *model.ClientRecord) (gin.H, e
 		return nil, err
 	}
 	return gin.H{
-		"client":           rec,
-		"inboundIds":       inboundIds,
-		"externalLinks":    externalLinks,
-		"usedTraffic":      usedTraffic,
-		"tunnelAllowedIPs": tunnelAllowedIPs,
+		"client":              rec,
+		"inboundIds":          inboundIds,
+		"externalLinks":       externalLinks,
+		"whitelistProfileIds": whitelistIDs,
+		"usedTraffic":         usedTraffic,
+		"tunnelAllowedIPs":    tunnelAllowedIPs,
 	}, nil
 }
 
@@ -368,6 +394,39 @@ func (a *ClientController) setExternalLinks(c *gin.Context) {
 	notifyClientsChanged()
 }
 
+type whitelistProfilesBody struct {
+	ProfileIds []int `json:"profileIds"`
+}
+
+func (a *ClientController) listWhitelistProfiles(c *gin.Context) {
+	list, err := a.happProfileService.ListWhitelistProfiles()
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
+		return
+	}
+	jsonObj(c, list, nil)
+}
+
+func (a *ClientController) setClientWhitelistProfiles(c *gin.Context) {
+	email := c.Param("email")
+	var body whitelistProfilesBody
+	if err := c.ShouldBindJSON(&body); err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	rec, err := a.clientService.GetRecordByEmail(nil, email)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	if err := a.happProfileService.SetClientWhitelistProfiles(rec.Id, body.ProfileIds); err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.inboundClientUpdateSuccess"), nil)
+	notifyClientsChanged()
+}
+
 func (a *ClientController) resetAllTraffics(c *gin.Context) {
 	needRestart, err := a.clientService.ResetAllTraffics()
 	if err != nil {
@@ -426,14 +485,23 @@ type bulkDeleteRequest struct {
 }
 
 type bulkAttachRequest struct {
-	Emails     []string `json:"emails"`
-	InboundIds []int    `json:"inboundIds"`
+	Emails     []string                 `json:"emails"`
+	InboundIds []int                    `json:"inboundIds"`
+	Selection  *service.AttachSelection `json:"selection,omitempty"`
 }
 
 func (a *ClientController) bulkAttach(c *gin.Context) {
 	var req bulkAttachRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	if req.Selection != nil {
+		if len(req.Emails) > 0 {
+			jsonMsg(c, I18nWeb(c, "somethingWentWrong"), fmt.Errorf("use either emails or an attachment selection"))
+			return
+		}
+		a.beginBulkAttach(c, req.InboundIds, *req.Selection)
 		return
 	}
 	result, needRestart, err := a.clientService.BulkAttach(&a.inboundService, req.Emails, req.InboundIds)

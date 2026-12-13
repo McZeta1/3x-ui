@@ -271,6 +271,30 @@ export default function SubscriptionGeneralTab({
 
               <SettingListItem
                 paddings="small"
+                title={t('pages.settings.subHwidLimitTemplate')}
+                description={t('pages.settings.subHwidLimitTemplateDesc')}
+              >
+                <RemarkTemplateField
+                  value={allSetting.subHwidLimitTemplate}
+                  onChange={(v) => updateSetting({ subHwidLimitTemplate: v })}
+                  maxLength={256}
+                />
+              </SettingListItem>
+
+              <SettingListItem
+                paddings="small"
+                title={t('pages.settings.subDisabledTemplate')}
+                description={t('pages.settings.subDisabledTemplateDesc')}
+              >
+                <RemarkTemplateField
+                  value={allSetting.subDisabledTemplate}
+                  onChange={(v) => updateSetting({ subDisabledTemplate: v })}
+                  maxLength={256}
+                />
+              </SettingListItem>
+
+              <SettingListItem
+                paddings="small"
                 title={t('pages.settings.subUpdates')}
                 badge={<DefaultSettingTag settingKey="subUpdates" value={allSetting.subUpdates} />}
                 description={t('pages.settings.subUpdatesDesc')}

@@ -10,6 +10,7 @@ export const DefaultsPayloadSchema = z
     subTitle: z.string().optional(),
     subURI: z.string().optional(),
     subJsonURI: z.string().optional(),
+    subHappURI: z.string().optional(),
     subJsonEnable: z.boolean().optional(),
     subClashURI: z.string().optional(),
     subClashEnable: z.boolean().optional(),

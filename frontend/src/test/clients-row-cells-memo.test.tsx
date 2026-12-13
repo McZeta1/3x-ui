@@ -92,6 +92,7 @@ describe('clients table row cells', () => {
 
   it('keeps the row actions wired to the right client across re-renders', async () => {
     const onShowQr = vi.fn();
+    const onSetExpiry = vi.fn();
     const onEdit = vi.fn();
     const noop = vi.fn();
     let bump: () => void = () => {};
@@ -106,6 +107,7 @@ describe('clients table row cells', () => {
               onShowQr={onShowQr}
               onShowInfo={noop}
               onResetTraffic={noop}
+              onSetExpiry={onSetExpiry}
               onEdit={onEdit}
               onDelete={noop}
             />
@@ -120,13 +122,15 @@ describe('clients table row cells', () => {
 
     // Queried by position rather than label: the suite loads the real en-US
     // bundle, so the aria-labels are translated strings, not keys. Order is
-    // QR, info, reset traffic, edit, delete.
+    // QR, info, reset traffic, set expiry, edit, delete.
     const buttons = screen.getAllByRole('button');
-    expect(buttons).toHaveLength(5);
+    expect(buttons).toHaveLength(6);
     await userEvent.click(buttons[0]);
     await userEvent.click(buttons[3]);
+    await userEvent.click(buttons[4]);
 
     expect(onShowQr).toHaveBeenCalledExactlyOnceWith('alice@x');
+    expect(onSetExpiry).toHaveBeenCalledExactlyOnceWith('alice@x');
     expect(onEdit).toHaveBeenCalledExactlyOnceWith('alice@x');
   });
 });

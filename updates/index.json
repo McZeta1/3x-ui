@@ -1,0 +1,206 @@
+{
+  "schema": 1,
+  "branch": "feat/v2-3.12.0",
+  "builds": [
+    {
+      "commit": "1177b1cf6bd1096896caa3b146782ade63be8a98",
+      "sourceCommit": "f1ca66a6ad909df5716b4d094ff7bbbe93baf44c",
+      "version": "3.12.0",
+      "message": "fix(panel): retry update info when the update dialog opens",
+      "builtAt": "2026-12-13T20:39:11Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "e1ef131b58a4f2621b837645d43b0f422f7f03ed11542522dae2f316db60ffaa",
+      "size": 28986225
+    },
+    {
+      "commit": "24ddfaa306a8d318050041b5036583ccfb30989f",
+      "sourceCommit": "62209b190867aabefb88c17b824e69a43ed8bf59",
+      "version": "3.12.0",
+      "message": "Revert \"feat(tgbot): stop Telegram alerts for panel logins\"",
+      "builtAt": "2026-12-13T15:12:45Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "7a3c15a825de9d05749808e45478fd7ed878debd8bee1c4c10424dc168bec621",
+      "size": 28987640
+    },
+    {
+      "commit": "eab64adf4f4b3427bb3ac316b996ffc9934dfd4f",
+      "sourceCommit": "d171d13ca2387ee5fdd558e67940f6894be61a5e",
+      "version": "3.12.0",
+      "message": "feat(tgbot): stop Telegram alerts for panel logins",
+      "builtAt": "2026-12-13T15:05:13Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "0ded63acf78030516cee6f1b166dcbf282b93d4d9d8dfc5199880dc3395f5d20",
+      "size": 28985841
+    },
+    {
+      "commit": "62fb3eced02023f50be50f1d809413406e42b2e0",
+      "sourceCommit": "b62d250ec258f17bdd633f7fd4b6015420624421",
+      "version": "3.12.0",
+      "message": "feat(clients): add an all-or-nothing whitelist column",
+      "builtAt": "2026-12-12T23:05:52Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "5aaafbf795706f0dd438095209bc08257756ae62a5b8572d458b0b9005bf8820",
+      "size": 28987697
+    },
+    {
+      "commit": "877b4a764d74dca9232c2ade50050eac482eed8c",
+      "sourceCommit": "530606e3e721f1fdde1acbe295febd1f59e09f21",
+      "version": "3.12.0",
+      "message": "docs(panel): describe update status recovery",
+      "builtAt": "2026-12-12T22:43:22Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "675120521d1a68d4cbc9e240bfb69d29e17370b5c55df2dbca8952307e305e3b",
+      "size": 28986368
+    },
+    {
+      "commit": "2e8e4a58af5e354f86c4885d042e40ed0573dc5c",
+      "sourceCommit": "9dbc7af8a114b7519a6f25521ebaea68d4b84f08",
+      "version": "3.12.0",
+      "message": "fix(panel): reload after a lost update response",
+      "builtAt": "2026-12-12T22:42:45Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "193f9367ed20ad08144095dc87dd3f287cc9606d936a36255c997335dc571364",
+      "size": 28986339
+    },
+    {
+      "commit": "70d1bf778db241afa31f063e03e880849d411708",
+      "sourceCommit": "292b0c33dc457fe6e500be1e6cb1ab022dc83665",
+      "version": "3.12.0",
+      "message": "fix(clients): interpolate the expiry confirmation date",
+      "builtAt": "2026-12-12T22:28:20Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "34bd3abea80948e27b5fbda85e1c65f294b4bf069182cb3a585fba7fee2e48ec",
+      "size": 28984882
+    },
+    {
+      "commit": "3c91c7ce9241f1df0f2c2304aea962177d335129",
+      "sourceCommit": "a8e40e0440f908b53cc0a1152883c6037644e974",
+      "version": "3.12.0",
+      "message": "feat(clients): add a one-month expiry action",
+      "builtAt": "2026-12-12T22:21:36Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "cc3f99c7d826c99becbce6399f0e292dd3ba4122743fae8912bc4efc3ddcecb2",
+      "size": 28985769
+    },
+    {
+      "commit": "bc5bb37cd0cb914f07b222a7e0cfc5bfd56b9c7c",
+      "sourceCommit": "456c6ef30e8c699d4b6eaf66b9ce293077737b2a",
+      "version": "3.12.0",
+      "message": "docs(panel): document separate update download budget",
+      "builtAt": "2026-12-12T21:50:55Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "4a24be82c791ffe6ac0785dcab33514b0881f3cb93742063e133f3858b9ae991",
+      "size": 28982373
+    },
+    {
+      "commit": "70bf7bf420aaba6bab034fdd85d37ba1d0ce2899",
+      "sourceCommit": "0900334b822045f352cd4c86cf9840dfad66ebbe",
+      "version": "3.12.0",
+      "message": "fix(panel): allow slow panel-build downloads",
+      "builtAt": "2026-12-12T21:50:14Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "2b5f70233e4dc786f11e47c518da7511d017797cf9cd965f50c1334d1d9c21b3",
+      "size": 28982241
+    },
+    {
+      "commit": "b5113971e25bebe8ce5e2f1dd54a71030796d98a",
+      "sourceCommit": "3b48da1a248aadb2a9072d280728ffc829131fd0",
+      "version": "3.12.0",
+      "message": "perf(panel): fetch official and repo update info concurrently",
+      "builtAt": "2026-12-12T21:04:43Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "e6d70b865f3a80b3beede142e3c7e9e5096bba601126b3d0ded24679250d23c5",
+      "size": 28980825
+    },
+    {
+      "commit": "af09c836c6f145ca7f2156210c5272ea53630a72",
+      "sourceCommit": "277206d3a7c8e55175e832ceb35fb9f2ee1d01c9",
+      "version": "3.12.0",
+      "message": "fix(panel): bound the update-info request when GitHub is unreachable",
+      "builtAt": "2026-12-12T21:03:16Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "1bb201f94756ec5ca72ba5369941af4b11d75c3ddf427e013925665bf3046aae",
+      "size": 28980101
+    },
+    {
+      "commit": "8a993e615d700a5dfd62cc0c53a26b59a35d07d3",
+      "sourceCommit": "c4ee252290c6f41e2f0a14d2114c224e357dd20f",
+      "version": "3.12.0",
+      "message": "fix(panel): explain a missing update channel and bypass cached info",
+      "builtAt": "2026-12-12T20:41:49Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "5da537fc5b89bf1ebe46ce283bf23d1bd92dd392a52a1ebf8be62eeb6a822b99",
+      "size": 28980746
+    },
+    {
+      "commit": "03c77d48c386809ed6af544d711f8b8a131b6d3f",
+      "sourceCommit": "6b846a3902d660232b73ee98fb4c724f7f9db197",
+      "version": "3.12.0",
+      "message": "feat(monitoring): probe subscription inbounds and alert admins",
+      "builtAt": "2026-12-07T21:46:37Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "c2976a528758db8bb772db8f7f58665b4b34ac9b53d40b52ca92d65009f946dd",
+      "size": 28979911
+    },
+    {
+      "commit": "0bd1b5930b878c1315c9a949dbf997f8b4d7ed93",
+      "sourceCommit": "324ee9206766f76403b070cd92b77d37c930af1e",
+      "version": "3.12.0",
+      "message": "docs(panel): describe empty branch channels",
+      "builtAt": "2026-12-07T20:43:47Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "0647bf734a84a23d28cd8a508a62c3d5756d4af25020990cbf9a9626405948de",
+      "size": 28956367
+    },
+    {
+      "commit": "4c966b81d9849d93d28bdb0ba53cb042323b3d98",
+      "sourceCommit": "6f63b5d7fd6873e60af7387654f638de895ea094",
+      "version": "3.12.0",
+      "message": "fix(panel): handle a channel with no published builds",
+      "builtAt": "2026-12-07T20:43:08Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "a8dc8c5cd841a3999f92628c875ddcc34f3dc6d830e4e62b66cfc5342a89056e",
+      "size": 28956441
+    },
+    {
+      "commit": "b5708cf39c04049420b62af612e2a01fe42f2cf9",
+      "sourceCommit": "f235abf811a2cf1b0a40881e3f7d72a13eaa969d",
+      "version": "3.12.0",
+      "message": "docs(panel): describe database-only update backups",
+      "builtAt": "2026-12-07T20:21:59Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "d54f9f67463a1272b8e75cbf3ab792bd02d1864d861aeb0bd2fcb8e606182998",
+      "size": 28956129
+    },
+    {
+      "commit": "3e5c64c923e641d9d8f6e756f5638c4ff01dded3",
+      "sourceCommit": "0de004da1e6baa54fd287b8d23e3a47407c15179",
+      "version": "3.12.0",
+      "message": "feat(panel): keep only database files in update backups",
+      "builtAt": "2026-12-07T20:21:31Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "45e8f8d1a365a27718b34508092861dd923bc0899b1034ad6f5ad6dc1530fab0",
+      "size": 28956139
+    },
+    {
+      "commit": "5a3f5176f5c24dd2d412c9fb6663e217618957a4",
+      "sourceCommit": "0c6a7081365fe48d1e7f7ff1a8ed00b3468e8930",
+      "version": "3.12.0",
+      "message": "perf(panel): cache the official update check",
+      "builtAt": "2026-12-06T16:52:42Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "53c81fd5e326067f7028e0cf4d551eca2e6de37e06a0c163959deb96605a8256",
+      "size": 28985943
+    },
+    {
+      "commit": "6bd6c79df5de7a84669b648b8d7fd322e1278129",
+      "sourceCommit": "b1b503a0357258914181ede4a84192a87a4279cc",
+      "version": "3.12.0",
+      "message": "fix(panel): interpolate update dialog placeholders",
+      "builtAt": "2026-12-06T16:51:36Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "a81d8d1f237d9b1179321446d3821c15758d82b09867d39f67176bca601ea23e",
+      "size": 28986840
+    }
+  ]
+}

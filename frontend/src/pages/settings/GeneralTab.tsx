@@ -402,6 +402,26 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
                   onChange={(v) => updateSetting({ restartXrayOnClientDisable: v })}
                 />
               </SettingListItem>
+              <SettingListItem
+                paddings="small"
+                title={t('pages.settings.restartXrayOnClientDepleted')}
+              >
+                <Switch
+                  aria-label={t('pages.settings.restartXrayOnClientDepleted')}
+                  checked={allSetting.restartXrayOnClientDepleted}
+                  onChange={(v) => updateSetting({ restartXrayOnClientDepleted: v })}
+                />
+              </SettingListItem>
+              <SettingListItem paddings="small" title={t('pages.settings.nodeTrafficFetchTimeout')}>
+                <InputNumber
+                  min={1}
+                  max={30}
+                  precision={0}
+                  aria-label={t('pages.settings.nodeTrafficFetchTimeout')}
+                  value={allSetting.nodeTrafficFetchTimeout}
+                  onChange={onNumber((v) => updateSetting({ nodeTrafficFetchTimeout: v }))}
+                />
+              </SettingListItem>
 
               <SettingListItem paddings="small" title={t('pages.settings.language')}>
                 <Select
@@ -515,6 +535,19 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
                   value={allSetting.externalTrafficInformURI}
                   placeholder="(http|https)://domain[:port]/path/"
                   onChange={(e) => updateSetting({ externalTrafficInformURI: e.target.value })}
+                />
+              </SettingListItem>
+              <SettingListItem
+                paddings="small"
+                title={t('pages.settings.externalTrafficInformInterval')}
+              >
+                <InputNumber
+                  min={5}
+                  max={3600}
+                  precision={0}
+                  aria-label={t('pages.settings.externalTrafficInformInterval')}
+                  value={allSetting.externalTrafficInformInterval}
+                  onChange={onNumber((v) => updateSetting({ externalTrafficInformInterval: v }))}
                 />
               </SettingListItem>
             </>
@@ -772,6 +805,58 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
                   min={0}
                   style={{ width: '100%' }}
                   onChange={onNumber((v) => updateSetting({ ldapDefaultLimitIP: v }))}
+                />
+              </SettingListItem>
+            </>
+          ),
+        },
+        {
+          key: '7',
+          label: catTabLabel(
+            <BellOutlined aria-hidden />,
+            t('pages.settings.inboundHealth'),
+            isMobile,
+          ),
+          children: (
+            <>
+              <SettingListItem
+                paddings="small"
+                title={t('pages.settings.inboundHealthEnable')}
+                description={t('pages.settings.inboundHealthEnableDesc')}
+              >
+                <Switch
+                  checked={allSetting.inboundHealthEnable}
+                  onChange={(v) => updateSetting({ inboundHealthEnable: v })}
+                />
+              </SettingListItem>
+              <SettingListItem
+                paddings="small"
+                title={t('pages.settings.inboundHealthInterval')}
+                description={t('pages.settings.inboundHealthIntervalDesc')}
+              >
+                <InputNumber
+                  min={1}
+                  max={1440}
+                  precision={0}
+                  aria-label={t('pages.settings.inboundHealthInterval')}
+                  value={allSetting.inboundHealthInterval}
+                  disabled={!allSetting.inboundHealthEnable}
+                  onChange={onNumber((v) => updateSetting({ inboundHealthInterval: v }))}
+                />
+              </SettingListItem>
+              <SettingListItem
+                paddings="small"
+                title={t('pages.settings.inboundHealthThreshold')}
+                description={t('pages.settings.inboundHealthThresholdDesc')}
+              >
+                <InputNumber
+                  min={1}
+                  max={100}
+                  precision={0}
+                  aria-label={t('pages.settings.inboundHealthThreshold')}
+                  value={allSetting.inboundHealthThreshold}
+                  disabled={!allSetting.inboundHealthEnable}
+                  onChange={onNumber((v) => updateSetting({ inboundHealthThreshold: v }))}
                 />
               </SettingListItem>
             </>

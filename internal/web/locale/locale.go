@@ -18,17 +18,19 @@ import (
 
 // Each is published whole: InitLocalizer runs again (Telegram bot start) while requests read them.
 var (
-	i18nBundle   atomic.Pointer[i18n.Bundle]
-	localizerWeb atomic.Pointer[i18n.Localizer]
-	localizerBot atomic.Pointer[i18n.Localizer]
+	i18nBundle     atomic.Pointer[i18n.Bundle]
+	localizerWeb   atomic.Pointer[i18n.Localizer]
+	localizerBot   atomic.Pointer[i18n.Localizer]
+	localizerTgBot atomic.Pointer[i18n.Localizer]
 )
 
 // I18nType represents the type of interface for internationalization.
 type I18nType string
 
 const (
-	Bot I18nType = "bot" // Bot interface type
-	Web I18nType = "web" // Web interface type
+	Bot   I18nType = "bot"   // Bot interface type
+	Web   I18nType = "web"   // Web interface type
+	TgBot I18nType = "tgbot" // Telegram bot: Russian only, independent of tgLang
 )
 
 // SettingService interface defines methods for accessing locale settings.
@@ -47,6 +49,7 @@ func InitLocalizer(i18nFS fs.FS, settingService SettingService) error {
 		return err
 	}
 	i18nBundle.Store(bundle)
+	localizerTgBot.Store(i18n.NewLocalizer(bundle, "ru-RU"))
 
 	// setup bot locale
 	if err := initTGBotLocalizer(settingService); err != nil {
@@ -83,6 +86,11 @@ func I18n(i18nType I18nType, key string, params ...string) string {
 		localizer = localizerBot.Load()
 	case "web":
 		localizer = localizerWeb.Load()
+	case "tgbot":
+		localizer = localizerTgBot.Load()
+		if localizer == nil {
+			localizer = localizerBot.Load()
+		}
 	default:
 		logger.Errorf("Invalid type for I18n: %s", i18nType)
 		return ""
@@ -229,4 +237,9 @@ func parseTranslationFiles(i18nFS fs.FS, i18nBundle *i18n.Bundle) error {
 // SwapBotLocalizer installs l as the bot localizer and returns the previous one.
 func SwapBotLocalizer(l *i18n.Localizer) *i18n.Localizer {
 	return localizerBot.Swap(l)
+}
+
+// SwapTgBotLocalizer installs l as the Telegram bot localizer and returns the previous one.
+func SwapTgBotLocalizer(l *i18n.Localizer) *i18n.Localizer {
+	return localizerTgBot.Swap(l)
 }

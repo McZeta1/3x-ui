@@ -24,3 +24,12 @@
   gap: 8px;
   margin-top: 12px;
 }
+
+.repo-builds {
+  max-height: 40vh;
+  margin-top: 12px;
+  overflow-y: auto;
+  padding: 8px 12px;
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: 8px;
+}

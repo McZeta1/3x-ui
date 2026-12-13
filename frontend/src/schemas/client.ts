@@ -49,6 +49,7 @@ export const ClientRecordSchema = z
     trafficReset: z.string().optional(),
     trafficResetDay: z.number().optional(),
     inboundIds: nullableNumberArray.optional(),
+    whitelistProfileIds: z.array(z.number().int()).optional(),
     traffic: ClientTrafficSchema.nullable().optional(),
     reverse: z.object({ tag: z.string().optional() }).loose().nullable().optional(),
     wireguardDevices: z.array(z.unknown()).nullable().optional(),
@@ -216,6 +217,7 @@ export const ClientHydrateSchema = z.object({
   client: ClientRecordSchema,
   inboundIds: nullableNumberArray,
   externalLinks: ExternalLinkListSchema.optional(),
+  whitelistProfileIds: z.array(z.number().int()).optional(),
   tunnelAllowedIPs: z.record(z.number().int(), z.string()).optional(),
 });
 

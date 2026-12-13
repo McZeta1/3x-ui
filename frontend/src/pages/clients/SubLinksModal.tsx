@@ -10,6 +10,7 @@ interface SubSettings {
   enable: boolean;
   subURI: string;
   subJsonURI: string;
+  subHappURI: string;
   subJsonEnable: boolean;
 }
 
@@ -27,6 +28,7 @@ interface Row {
   subId: string;
   link: string;
   jsonLink: string;
+  happLink: string;
 }
 
 export default function SubLinksModal({
@@ -41,6 +43,7 @@ export default function SubLinksModal({
 
   const enabled = !!subSettings?.enable && !!subSettings?.subURI;
   const jsonEnabled = !!subSettings?.subJsonEnable && !!subSettings?.subJsonURI;
+  const happEnabled = !!subSettings?.subHappURI;
 
   const rows = useMemo<Row[]>(() => {
     if (!enabled) return [];
@@ -55,19 +58,22 @@ export default function SubLinksModal({
         subId: c.subId,
         link: subSettings!.subURI + c.subId,
         jsonLink: jsonEnabled ? subSettings!.subJsonURI + c.subId : '',
+        happLink: happEnabled ? subSettings!.subHappURI + c.subId : '',
       });
     }
     return out;
-  }, [emails, clients, enabled, jsonEnabled, subSettings]);
+  }, [emails, clients, enabled, jsonEnabled, happEnabled, subSettings]);
 
   const allText = useMemo(
     () =>
       rows
         .map((r) =>
-          jsonEnabled ? `${r.email}\t${r.link}\t${r.jsonLink}` : `${r.email}\t${r.link}`,
+          [r.email, r.link, jsonEnabled ? r.jsonLink : '', happEnabled ? r.happLink : '']
+            .filter(Boolean)
+            .join('\t'),
         )
         .join('\n'),
-    [rows, jsonEnabled],
+    [rows, jsonEnabled, happEnabled],
   );
 
   async function copy(text: string, label?: string) {
@@ -134,6 +140,22 @@ export default function SubLinksModal({
       title: t('pages.clients.subJsonLinkColumn'),
       dataIndex: 'jsonLink',
       key: 'jsonLink',
+      ellipsis: true,
+      render: (link: string) => (
+        <Tooltip title={link} placement="topLeft">
+          <Typography.Text copyable={false} ellipsis>
+            {link}
+          </Typography.Text>
+        </Tooltip>
+      ),
+    });
+  }
+
+  if (happEnabled) {
+    columns.splice(2, 0, {
+      title: t('pages.clients.subHappLinkColumn'),
+      dataIndex: 'happLink',
+      key: 'happLink',
       ellipsis: true,
       render: (link: string) => (
         <Tooltip title={link} placement="topLeft">

@@ -14,7 +14,10 @@ import (
 	"syscall"
 )
 
-var SIGUSR1 = syscall.SIGUSR1
+var (
+	SIGUSR1 = syscall.SIGUSR1
+	SIGUSR2 = syscall.SIGUSR2
+)
 
 // countConnections returns the number of entries in a /proc/net/{tcp,udp}[6]
 // file. Returns 0 if the file is absent (e.g. /proc/net/tcp6 when IPv6 is
@@ -149,4 +152,14 @@ func CPUPercentRaw() (float64, error) {
 		pct = 100
 	}
 	return pct, nil
+}
+
+// Reexec replaces the running process with the binary now on disk, keeping the
+// PID so systemd, Docker, and the panel's own restart policy see no gap.
+func Reexec() error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	return syscall.Exec(exe, os.Args, os.Environ())
 }

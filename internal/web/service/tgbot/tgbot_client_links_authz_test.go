@@ -2,6 +2,7 @@ package tgbot
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -164,7 +165,7 @@ func TestEveryClientLinkActionRefusesAForeignClient(t *testing.T) {
 		t.Run(action, func(t *testing.T) {
 			tb, calls := newLinksCallbackTgbot(t, ownerMail)
 			data := action + " someone-else@x"
-			if action == "link_one" {
+			if action == "link_one" || strings.HasPrefix(action, "client_device_del") {
 				data += " 0"
 			}
 

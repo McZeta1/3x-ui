@@ -1240,6 +1240,16 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 			return
 		}
 		switch action {
+		case "client_summary":
+			t.screenClientSummary(chatId, email, false)
+		case "client_subscription":
+			t.screenClientSubscription(chatId, email)
+		case "client_devices":
+			t.screenClientDevices(chatId, email)
+		case "client_device_del":
+			t.screenClientDeviceDelete(chatId, email, index)
+		case "client_device_del_c":
+			t.deleteClientDevice(chatId, email, index)
 		case "client_sub_links":
 			t.screenClientLinks(chatId, email)
 		case "client_individual_links":
@@ -1268,7 +1278,9 @@ func isClientSelfCallback(data string) bool {
 	// "hide" is how any recipient puts a message away: it carries no target of its
 	// own (it is the message it sits on), so it is safe for anyone to reach.
 	case "home", "hide", "client_traffic", "client_commands", "client_sub_links",
-		"client_individual_links", "client_qr_links", "client_one_link", cbClientGuide:
+		"client_individual_links", "client_qr_links", "client_one_link", cbClientGuide,
+		"client_summary", "client_subscription", "client_devices", "client_device_del",
+		"client_device_del_c":
 		return true
 	// Paging only turns the screen already tracked for the caller's own chat.
 	case cbPageNext, cbPagePrev, cbPageNone:
@@ -1283,7 +1295,10 @@ func isClientSelfCallback(data string) bool {
 
 // clientLinkActions are the callbacks that name one client, so each must pass
 // the ownership check before a customer is served.
-var clientLinkActions = []string{"client_sub_links", "client_individual_links", "client_qr_links", "client_one_link", "link_one"}
+var clientLinkActions = []string{
+	"client_sub_links", "client_individual_links", "client_qr_links", "client_one_link", "link_one",
+	"client_summary", "client_subscription", "client_devices", "client_device_del", "client_device_del_c",
+}
 
 // splitClientLinkCallback splits "<action> <email>" for the per-client link
 // callbacks; link_one also carries the link's index, which is never the client.
@@ -1293,7 +1308,7 @@ func splitClientLinkCallback(data string) (action, email string, index int, ok b
 		if !found || rest == "" {
 			continue
 		}
-		if candidate == "link_one" {
+		if candidate == "link_one" || strings.HasPrefix(candidate, "client_device_del") {
 			email, index, ok = splitEmailIndex(rest)
 			return candidate, email, index, ok
 		}

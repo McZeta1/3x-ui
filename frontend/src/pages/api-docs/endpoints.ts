@@ -237,13 +237,6 @@ export const sections: readonly Section[] = [
         response: '{\n  "success": true,\n  "obj": "csrf-token-string"\n}',
       },
       {
-        method: 'GET',
-        path: '/sponsors',
-        summary:
-          'Public. Active paid sponsor placements read from the project sponsors.json (cached for 1h); entries outside their from/until window are dropped. Logos are proxied by the panel at /sponsors/logo/{name}. Used by the login page and panel sponsor slots.',
-        responseSchema: 'SponsorList',
-      },
-      {
         method: 'POST',
         path: '/getTwoFactorEnable',
         summary:
@@ -266,6 +259,22 @@ export const sections: readonly Section[] = [
           'List every inbound owned by the authenticated user, including each inbound’s clientStats traffic counters. settings, streamSettings, and sniffing are returned as nested JSON objects (no escaped strings); legacy callers that send them back as JSON-encoded strings are still accepted on write.',
         responseSchema: 'Inbound',
         responseSchemaArray: true,
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/inbounds/trafficSnapshot',
+        summary:
+          'Internal node sync v1: complete raw local counters and online state on every poll. Send the last validated revision to omit unchanged structure. Omitted structure requires a matching cached catalog; a present structure with empty arrays is authoritative. Uses admin, node-admin or node-sync authorization.',
+        params: [
+          {
+            name: 'revision',
+            in: 'query',
+            type: 'string',
+            optional: true,
+            desc: 'Opaque revision of the last validated complete catalog. Omit when no catalog is cached.',
+          },
+        ],
+        responseSchema: 'NodeTrafficSnapshotV1',
       },
       {
         method: 'GET',
@@ -583,7 +592,8 @@ export const sections: readonly Section[] = [
       {
         method: 'GET',
         path: '/panel/api/server/getPanelUpdateInfo',
-        summary: 'Check whether a newer 3x-ui release is available on GitHub.',
+        summary:
+          'Check the official 3x-ui release and the custom fork branches/builds available for this panel.',
       },
       {
         method: 'GET',
@@ -691,13 +701,34 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/server/updatePanel',
         summary:
-          'Self-update the panel to the latest version. The server restarts on success. Bearer-token callers need admin or node-admin scope.',
+          'Install a published custom build and restart the panel, restore the previous build, or run the legacy official updater. Bearer-token callers need admin or node-admin scope.',
         params: [
+          {
+            name: 'branch',
+            in: 'body (form)',
+            type: 'string',
+            desc: 'Custom repository branch whose build should be installed.',
+            optional: true,
+          },
+          {
+            name: 'commit',
+            in: 'body (form)',
+            type: 'string',
+            desc: 'Build commit to install; omit for the latest build on the branch.',
+            optional: true,
+          },
+          {
+            name: 'action',
+            in: 'body (form)',
+            type: 'string',
+            desc: 'Set to "rollback" to restore the previous installed build.',
+            optional: true,
+          },
           {
             name: 'dev',
             in: 'body (form)',
             type: 'boolean',
-            desc: "Override this run's channel. Omit to use the panel's configured channel.",
+            desc: 'Legacy official-updater channel override when no branch, commit, or action is sent.',
             optional: true,
           },
         ],
@@ -1019,6 +1050,71 @@ export const sections: readonly Section[] = [
           'List every client with its attached inbound IDs and traffic record. The reverse field, if set, is returned as a nested JSON object (legacy JSON-encoded-string form is still accepted on write).',
         response:
           '{\n  "success": true,\n  "obj": [\n    {\n      "id": 1,\n      "email": "alice@example.com",\n      "subId": "abcd1234",\n      "uuid": "...",\n      "totalGB": 53687091200,\n      "expiryTime": 1735689600000,\n      "enable": true,\n      "reverse": null,\n      "inboundIds": [3, 5],\n      "traffic": { "up": 1024, "down": 4096, "enable": true }\n    }\n  ]\n}',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/clients/attachCandidates',
+        summary:
+          'List up to 100 clients for the inbound attachment picker. Counts distinguish filtered rows and all eligible clients. A freeze request returns only the eligible count, maximum ID and a scope token covering the eligible IDs that match the given search and group for the chosen source and targets.',
+        params: [
+          {
+            name: 'sourceId',
+            in: 'query',
+            type: 'number',
+            desc: 'Restrict candidates to clients on this inbound.',
+            optional: true,
+          },
+          {
+            name: 'inboundIds',
+            in: 'query',
+            type: 'string',
+            desc: 'Comma-separated target IDs. Required for freeze and if no source ID is specified.',
+            optional: true,
+          },
+          {
+            name: 'page',
+            in: 'query',
+            type: 'number',
+            desc: '1-indexed page, defaults to 1.',
+            optional: true,
+          },
+          {
+            name: 'search',
+            in: 'query',
+            type: 'string',
+            desc: 'Match email and either comment (with a source) or group.',
+            optional: true,
+          },
+          {
+            name: 'group',
+            in: 'query',
+            type: 'string',
+            desc: 'Filter by exact group when there is no source.',
+            optional: true,
+          },
+          {
+            name: 'freeze',
+            in: 'query',
+            type: 'boolean',
+            desc: 'Freeze the eligible IDs matching search and group, independently of page.',
+            optional: true,
+          },
+          {
+            name: 'scopeSearch',
+            in: 'query',
+            type: 'string',
+            desc: 'Search a frozen selection was taken under; rows outside it report inScope false.',
+            optional: true,
+          },
+          {
+            name: 'scopeGroup',
+            in: 'query',
+            type: 'string',
+            desc: 'Group a frozen selection was taken under; rows outside it report inScope false.',
+            optional: true,
+          },
+        ],
+        responseSchema: 'AttachCandidatePage',
       },
       {
         method: 'GET',
@@ -1403,6 +1499,31 @@ export const sections: readonly Section[] = [
         response: '{\n  "success": true\n}',
       },
       {
+        method: 'GET',
+        path: '/panel/api/clients/whitelistProfiles',
+        summary:
+          'List enabled whitelist profile entities created from Happ JSON sources. These profiles are served as complete Xray configurations in the Happ JSON subscription for selected clients and bypass the panel.',
+        response:
+          '{\n  "success": true,\n  "obj": [\n    { "id": 1, "sourceId": 1, "sourceRemark": "Provider", "remark": "LTE reserve", "enabled": true }\n  ]\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/clients/:email/whitelistProfiles',
+        summary:
+          "Replace the whitelist profiles attached to one client. The selected entities are appended to the client's Happ JSON subscription with their full outbounds, balancers, DNS and routing; they do not create panel inbounds.",
+        params: [
+          { name: 'email', in: 'path', type: 'string', desc: 'Client email (unique identifier).' },
+          {
+            name: 'profileIds',
+            in: 'body',
+            type: 'integer[]',
+            desc: 'Whitelist profile ids from GET /panel/api/clients/whitelistProfiles. An empty list clears the selection.',
+          },
+        ],
+        body: '{\n  "profileIds": [1, 2]\n}',
+        response: '{\n  "success": true\n}',
+      },
+      {
         method: 'POST',
         path: '/panel/api/clients/:email/externalLinks',
         summary:
@@ -1650,13 +1771,21 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/clients/bulkAttach',
         summary:
-          'Attach many existing clients to many inbounds in one call. Each client keeps its identity (email/UUID/password/subId) and a shared traffic row; all clients are added to a target inbound in a single AddInboundClient call. Clients already present on a target are reported under skipped. Returns per-email attached/skipped/errors lists and triggers a single Xray restart if any target inbound was running.',
+          'Attach many existing clients to many inbounds in one call. Each client keeps its identity (email/UUID/password/subId) and a shared traffic row; all clients are added to a target inbound in a single AddInboundClient call. Clients already present on a target are reported under skipped. Explicit email requests return per-email lists. Alternatively submit selection with explicit clientIds or a frozen allMatching scopeToken plus excludedClientIds and the search and group it was frozen under. Scoped requests start a background job and return {jobId}. Poll GET /bulkAttach/:id for counts or a stale-selection error. Newer IDs stay outside the frozen scope. Changes to the frozen membership are rejected before applying changes. Triggers a single Xray restart if any target inbound was running.',
         params: [
           {
             name: 'emails',
             in: 'body (json)',
             type: 'string[]',
-            desc: 'Emails of existing clients to attach.',
+            desc: 'Emails of existing clients to attach. Omit when using selection.',
+            optional: true,
+          },
+          {
+            name: 'selection',
+            in: 'body (json)',
+            type: 'object',
+            desc: 'Either {mode: "explicit", clientIds, sourceId?} or {mode: "allMatching", scopeToken, excludedClientIds?, search?, group?, sourceId?}.',
+            optional: true,
           },
           {
             name: 'inboundIds',
@@ -1668,6 +1797,21 @@ export const sections: readonly Section[] = [
         body: '{\n  "emails": ["alice", "bob"],\n  "inboundIds": [7, 9]\n}',
         response:
           '{\n  "success": true,\n  "obj": {\n    "attached": ["alice", "bob"],\n    "skipped": ["bob"],\n    "errors": []\n  }\n}',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/clients/bulkAttach/:id',
+        summary:
+          'Poll a scoped attachment job. The result contains counts per target (attached, skipped, errors); an operation failure sets error instead. Completed results are retained for up to 15 minutes in the running panel process.',
+        params: [
+          {
+            name: 'id',
+            in: 'path',
+            type: 'string',
+            desc: 'Job ID returned by the scoped bulkAttach request.',
+          },
+        ],
+        responseSchema: 'AttachJobStatus',
       },
       {
         method: 'POST',
@@ -3001,6 +3145,58 @@ export const sections: readonly Section[] = [
           },
         ],
       },
+      {
+        method: 'GET',
+        path: '/panel/api/xray/happ-profiles',
+        summary: 'List configured Happ JSON profile subscriptions.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/xray/happ-profiles',
+        summary: 'Create a Happ JSON profile subscription.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/xray/happ-profiles/preview',
+        summary: 'Preview profiles available from a remote Happ JSON source.',
+      },
+      {
+        method: 'DELETE',
+        path: '/panel/api/xray/happ-profiles/:id',
+        summary: 'Delete a Happ JSON profile subscription.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/xray/happ-profiles/:id/del',
+        summary: 'Delete a Happ JSON profile subscription.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/xray/happ-profiles/:id/enabled',
+        summary: 'Enable or disable a Happ JSON profile subscription.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/xray/happ-profiles/:id/refresh',
+        summary: 'Refresh profiles from a Happ JSON source.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/xray/happ-profiles/:id/plan',
+        summary:
+          'Preview the outbounds, balancers, routing rules and inbounds an apply would create or update.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/xray/happ-profiles/:id/apply',
+        summary:
+          'Apply the selected profiles into the panel now: upsert by name, remove what the provider dropped.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/xray/happ-profiles/:id/selection',
+        summary: 'Update selected profiles for a Happ JSON subscription.',
+      },
     ],
   },
 
@@ -3013,8 +3209,10 @@ export const sections: readonly Section[] = [
       {
         method: 'GET',
         path: '/panel/api/sub-balancers',
-        summary: 'List all subscription balancers in sort order (sort_order asc, id asc).',
-        responseSchema: 'SubBalancer',
+        summary: 'List all subscription balancers in sort order, with problems[] advisories.',
+        description:
+          'Each balancer carries a problems[] array of diagnostic advisories: unknown_inbound, disabled_inbound, json_incapable_protocol, inbound_without_clients, hosts_excluded_from_json, no_members. Advisories never change the emitted config — a balancer with no resolvable member is still omitted from the JSON subscription. sort_order asc, id asc.',
+        responseSchema: 'SubBalancerWithProblems',
         responseSchemaArray: true,
       },
       {

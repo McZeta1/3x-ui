@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/config"
@@ -37,6 +38,11 @@ import (
 )
 
 var db *gorm.DB
+
+var connectionGeneration atomic.Uint64
+
+// ConnectionGeneration invalidates read histories when InitDB replaces the database pool.
+func ConnectionGeneration() uint64 { return connectionGeneration.Load() }
 
 var backupSQLiteTimeout = 2 * time.Minute
 
@@ -86,8 +92,12 @@ func allModels() []any {
 		&model.ClientGlobalTraffic{},
 		&model.NodePendingReset{},
 		&model.OutboundSubscription{},
+		&model.HappProfileSubscription{},
+		&model.HappWhitelistProfile{},
+		&model.ClientWhitelistProfile{},
 		&model.SubBalancer{},
 		&model.TuicTrafficReceipt{},
+		&model.XrayTrafficReceipt{},
 		&model.ClientTrafficWindow{},
 		&model.ClientChangeLog{},
 	}
@@ -125,6 +135,14 @@ func migrateInboundPreserveClientTrafficColumn(tx *gorm.DB) error {
 	return migrator.AddColumn(&model.Inbound{}, "PreserveClientTraffic")
 }
 
+func migrateNodeClientTrafficDippedWhileFrozenColumn(tx *gorm.DB) error {
+	migrator := tx.Migrator()
+	if !migrator.HasTable(&model.NodeClientTraffic{}) || migrator.HasColumn(&model.NodeClientTraffic{}, "dipped_while_frozen") {
+		return nil
+	}
+	return migrator.AddColumn(&model.NodeClientTraffic{}, "DippedWhileFrozen")
+}
+
 func migrateClientKeepAliveRangeColumn() error {
 	migrator := db.Migrator()
 	if !migrator.HasTable(&model.ClientRecord{}) || migrator.HasColumn(&model.ClientRecord{}, "wg_keep_alive_range") {
@@ -134,6 +152,9 @@ func migrateClientKeepAliveRangeColumn() error {
 }
 
 func initModels() error {
+	if err := dropSnapshotRevisionTriggers(db); err != nil {
+		return err
+	}
 	if err := migrateClientKeepAliveRangeColumn(); err != nil {
 		return err
 	}
@@ -147,6 +168,9 @@ func initModels() error {
 		return err
 	}
 	if err := migrateInboundPreserveClientTrafficColumn(db); err != nil {
+		return err
+	}
+	if err := migrateNodeClientTrafficDippedWhileFrozenColumn(db); err != nil {
 		return err
 	}
 	models := allModels()
@@ -226,6 +250,9 @@ func initModels() error {
 	if err := migrateSyncOrphanColumns(); err != nil {
 		return err
 	}
+	if err := migrateHappProfileApplyColumns(); err != nil {
+		return err
+	}
 	if err := migrateClientEmailLowerIndex(); err != nil {
 		return err
 	}
@@ -235,7 +262,7 @@ func initModels() error {
 			return err
 		}
 	}
-	return nil
+	return migrateSnapshotRevisions(db)
 }
 
 func postgresModelSettled(mdl any) bool {
@@ -423,6 +450,28 @@ func migrateSyncOrphanColumns() error {
 		return err
 	}
 	return db.Exec("UPDATE clients SET sync_orphaned_by = 0 WHERE sync_orphaned_by IS NULL").Error
+}
+
+// AutoMigrate adds the apply columns; an older SQLite ALTER TABLE leaves them
+// NULL, and a NULL text/int scan fails every read of the source row.
+func migrateHappProfileApplyColumns() error {
+	if !db.Migrator().HasColumn(&model.HappProfileSubscription{}, "apply_state") {
+		return nil
+	}
+	for column, value := range map[string]string{
+		"apply_state":           "''",
+		"whitelist_profile_ids": "''",
+		"last_apply_error":      "''",
+		"last_applied":          "0",
+	} {
+		if !db.Migrator().HasColumn(&model.HappProfileSubscription{}, column) {
+			continue
+		}
+		if err := db.Exec("UPDATE happ_profile_subscriptions SET " + column + " = " + value + " WHERE " + column + " IS NULL").Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // The client identity checks match emails case-insensitively; without an
@@ -1848,6 +1897,11 @@ func resetIpLimitsWithoutFail2ban() error {
 	}
 	if slices.Contains(history, "ResetIpLimitNoFail2ban") {
 		return nil
+	}
+
+	// An explicit enforcement choice can change independently of client limits.
+	if _, configured := os.LookupEnv("XUI_ENABLE_FAIL2BAN"); configured {
+		return db.Create(&model.HistoryOfSeeders{SeederName: "ResetIpLimitNoFail2ban"}).Error
 	}
 
 	state, probeErr := fail2banEnforcementState()
@@ -3558,7 +3612,11 @@ func InitDB(dbPath string) error {
 			return err
 		}
 	}
-	return runSeeders(isUsersEmpty)
+	if err := runSeeders(isUsersEmpty); err != nil {
+		return err
+	}
+	connectionGeneration.Add(1)
+	return nil
 }
 
 func normalizeApiTokenCreatedAtSeconds() error {
@@ -3786,6 +3844,29 @@ func BackupSQLite(dstPath string) (err error) {
 			}
 		})
 	})
+}
+
+// ReadSQLiteInboundsAndSettings reads a panel database file that is not the live one,
+// so a restore can be judged before it replaces anything.
+func ReadSQLiteInboundsAndSettings(dbPath string) ([]*model.Inbound, []model.Setting, error) {
+	gdb, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{Logger: logger.Discard})
+	if err != nil {
+		return nil, nil, err
+	}
+	sqlDB, err := gdb.DB()
+	if err != nil {
+		return nil, nil, err
+	}
+	defer sqlDB.Close()
+	var inbounds []*model.Inbound
+	if err := gdb.Order("id").Find(&inbounds).Error; err != nil {
+		return nil, nil, err
+	}
+	var settings []model.Setting
+	if err := gdb.Find(&settings).Error; err != nil {
+		return nil, nil, err
+	}
+	return inbounds, settings, nil
 }
 
 func ValidateSQLiteDB(dbPath string) error {

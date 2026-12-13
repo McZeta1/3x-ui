@@ -62,6 +62,9 @@ var distFS embed.FS
 
 var startTime = time.Now()
 
+// A scheduler reload must retain the unacknowledged sample and its collector baselines.
+var xrayTrafficJob = job.NewXrayTrafficJob()
+
 // cronPanicLogger adapts the package logger to cron's Printf-style logger so a
 // panicking scheduled job is recovered and logged instead of crashing the panel.
 type cronPanicLogger struct{}
@@ -314,6 +317,7 @@ const (
 	cadenceRemoteRouting = "@every 5m"
 	cadenceXrayLogPrune  = "@every 10m"
 	cadenceCheckHash     = "@every 2m"
+	cadenceInboundHealth = "@every 1m"
 	// cpu.Percent samples over a full minute (blocking), so a finer cadence just
 	// stacks overlapping samplers; subscribers rate-limit alerts to 1/min anyway.
 	cadenceCPUAlarm    = "@every 1m"
@@ -324,7 +328,7 @@ const (
 // jobs) which the panel relies on for periodic maintenance and monitoring.
 func (s *Server) startTask(restartXray bool, loc *time.Location) {
 	if restartXray {
-		err := s.xrayService.RestartXray(true)
+		err := s.xrayService.RestartXrayFrom(true, service.XrayOriginPanelStartup)
 		if err != nil {
 			logger.Warning("start xray failed:", err)
 		}
@@ -339,7 +343,7 @@ func (s *Server) startTask(restartXray bool, loc *time.Location) {
 
 	go func() {
 		time.Sleep(time.Second * 5)
-		_, _ = s.cron.AddJob(cadenceXrayTraffic, job.NewXrayTrafficJob())
+		_, _ = s.cron.AddJob(cadenceXrayTraffic, xrayTrafficJob)
 	}()
 
 	// Reconcile mtproto (mtg) sidecars and scrape their traffic
@@ -365,6 +369,10 @@ func (s *Server) startTask(restartXray bool, loc *time.Location) {
 
 	// Outbound subscription auto-refresh (respects per-sub updateInterval)
 	_, _ = s.cron.AddJob(cadenceOutboundSub, job.NewOutboundSubscriptionJob())
+
+	// Availability checks are throttled by their own setting; this ticker only
+	// wakes the job so a changed interval takes effect without a restart.
+	_, _ = s.cron.AddJob(cadenceInboundHealth, job.NewInboundHealthJob())
 
 	_, _ = s.cron.AddJob(cadenceReapOrphans, job.NewReapSyncOrphansJob())
 
@@ -742,26 +750,29 @@ func (s *Server) start(restartXray bool, startTgBot bool) (err error) {
 		}, nil
 	})
 
-	controller.SetReloadTgbotFunc(func() {
+	controller.SetReloadTgbotFunc(func() error {
 		enabled, err := s.settingService.GetTgbotEnabled()
-		if err != nil || !enabled {
+		if err != nil {
+			return err
+		}
+		if !enabled {
 			if s.tgbotService.IsRunning() {
 				s.tgbotService.Stop()
 			}
 			if s.bus != nil {
 				s.bus.Unsubscribe("tg-notifier")
 			}
-			return
+			return nil
 		}
-		// Start() stops any previous receiver first, so it is safe whether or not the bot is already running.
 		tgBot := s.tgbotService.NewTgbot()
 		if startErr := tgBot.Start(i18nFS); startErr != nil {
 			logger.Warning("reload Telegram bot failed:", startErr)
-			return
+			return startErr
 		}
 		if s.bus != nil {
 			s.bus.Subscribe("tg-notifier", s.tgbotService.HandleEvent)
 		}
+		return nil
 	})
 
 	s.startTask(restartXray, loc)
@@ -818,7 +829,7 @@ func (s *Server) stop(stopXray bool, stopTgBot bool) error {
 		amneziawgnet.GetOutboundManager().StopAll()
 	}
 	if stopXray {
-		if err := s.xrayService.StopXray(); err != nil && !errors.Is(err, service.ErrXrayNotRunning) {
+		if err := s.xrayService.StopXrayFrom(service.XrayOriginPanelShutdown); err != nil && !errors.Is(err, service.ErrXrayNotRunning) {
 			err2 = common.Combine(err2, err)
 		}
 	}
@@ -866,8 +877,8 @@ func (s *Server) GetWSHub() any {
 	return s.wsHub
 }
 
-func (s *Server) RestartXray() error {
-	return s.xrayService.RestartXray(true)
+func (s *Server) RestartXray(origin service.XrayOrigin) error {
+	return s.xrayService.RestartXrayFrom(true, origin)
 }
 
 // scheduleSettingJob schedules j on an admin-typed spec, running it on fallback

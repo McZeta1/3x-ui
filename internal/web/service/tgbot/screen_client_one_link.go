@@ -16,7 +16,7 @@ import (
 // The link's remark is the name the client app will show, so it is the label a
 // customer recognises when picking one of several.
 func linkLabel(shareLink string, index int) string {
-	fallback := fmt.Sprintf("Link %d", index+1)
+	fallback := fmt.Sprintf("Ссылка %d", index+1)
 	if scheme, _, found := strings.Cut(shareLink, "://"); found && scheme != "" {
 		fallback = fmt.Sprintf("%d. %s", index+1, strings.ToUpper(scheme))
 	}

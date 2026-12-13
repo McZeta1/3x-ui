@@ -851,8 +851,8 @@ func TestIncyRoutingIsolatedFromHappHeaders(t *testing.T) {
 	}{
 		{name: "happ keeps its own tab and never sees the incy line", path: "/sub/s1", userAgent: "Happ/1.2.0", incyRouting: true, wantRouting: happRules, wantRoutingEnable: "true"},
 		{name: "incy without its own tab gets the shared json profile", path: "/sub/s1", userAgent: "INCY/1.0.0/ios", wantRouting: sharedRules},
-		{name: "incy body profile is not outranked by a routing header", path: "/sub/s1", userAgent: "INCY/1.0.0/ios", incyRouting: true, wantIncyLine: true},
-		{name: "incy json documents keep the shared profile header", path: "/json/s1", userAgent: "INCY/1.0.0/ios", incyRouting: true, wantRouting: sharedRules},
+		{name: "incy profile carries its routing header", path: "/sub/s1", userAgent: "INCY/1.0.0/ios", incyRouting: true, wantRouting: incyRules, wantRoutingEnable: "true"},
+		{name: "incy json documents carry its routing header", path: "/json/s1", userAgent: "INCY/1.0.0/ios", incyRouting: true, wantRouting: incyRules, wantRoutingEnable: "true"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

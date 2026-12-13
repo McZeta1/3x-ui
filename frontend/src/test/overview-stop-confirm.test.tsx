@@ -23,8 +23,8 @@ function renderBar(
       isMobile={false}
       accessLogEnable={false}
       panelVersion="v3.10.1"
-      latestVersion="v3.10.1"
-      updateAvailable={false}
+      officialVersion="v3.10.1"
+      officialUpdateAvailable={false}
       onStopXray={onStopXray}
       onRestartXray={onRestartXray}
       onOpenLogs={noop}

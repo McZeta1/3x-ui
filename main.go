@@ -141,7 +141,7 @@ func runWebServer() {
 
 	sigCh := make(chan os.Signal, 8)
 	// Trap shutdown signals
-	signal.Notify(sigCh, syscall.SIGHUP, syscall.SIGTERM, sys.SIGUSR1, os.Interrupt)
+	signal.Notify(sigCh, syscall.SIGHUP, syscall.SIGTERM, sys.SIGUSR1, sys.SIGUSR2, os.Interrupt)
 	global.SetRestartHook(func() {
 		select {
 		case sigCh <- syscall.SIGHUP:
@@ -161,7 +161,7 @@ func runWebServer() {
 
 		monitor, err := tunnelmonitor.New(monitorCfg, func(_ context.Context) error {
 			logger.Warning("Tunnel health monitor threshold reached, restarting xray-core")
-			return server.RestartXray()
+			return server.RestartXray(service.XrayOriginTunnelHealth)
 		})
 		if err != nil {
 			logger.Warning("Tunnel health monitor disabled: ", err)
@@ -203,9 +203,26 @@ func runWebServer() {
 			log.Println("Sub server restarted successfully.")
 		case sys.SIGUSR1:
 			logger.Info("Received USR1 signal, restarting xray-core...")
-			err := server.RestartXray()
+			err := server.RestartXray(service.XrayOriginSignal)
 			if err != nil {
 				logger.Error("Failed to restart xray-core:", err)
+			}
+		case sys.SIGUSR2:
+			logger.Info("Received USR2 signal, re-executing the panel binary...")
+			if stopTunnelHealthMonitor != nil {
+				stopTunnelHealthMonitor()
+			}
+			if err := server.Stop(); err != nil {
+				logger.Warning("panel shutdown before re-exec:", err)
+			}
+			if err := subServer.Stop(); err != nil {
+				logger.Warning("sub-server shutdown before re-exec:", err)
+			}
+			if err := database.CloseDB(); err != nil {
+				logger.Warning("database close before re-exec:", err)
+			}
+			if err := sys.Reexec(); err != nil {
+				log.Fatalf("panel re-exec failed: %v", err)
 			}
 
 		default:
@@ -242,6 +259,18 @@ func resetSetting() error {
 		return err
 	} else {
 		fmt.Println("Settings successfully reset.")
+	}
+	// The reset is never refused, so a default port an inbound already holds is reported.
+	collisions, err := settingService.PanelListenerCollisions()
+	if err != nil {
+		fmt.Println("Could not check the inbounds against the default panel ports:", err)
+		return nil
+	}
+	for _, collision := range collisions {
+		fmt.Println("Warning:", collision)
+	}
+	if len(collisions) > 0 {
+		fmt.Println("Xray will not start until that inbound or the panel uses another port.")
 	}
 	return nil
 }

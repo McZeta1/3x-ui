@@ -25,6 +25,14 @@ func (n statusNode) link() string {
 	return fmt.Sprintf("socks://%s:%d#%s", address, port, encodeURIComponent(n.remark))
 }
 
+// rejectionLink is a valid VLESS share link; unlike socks://, every client
+// imports it, so a rejected device replaces its previously cached nodes.
+func (n statusNode) rejectionLink() string {
+	address, port := n.endpoint()
+	return fmt.Sprintf("vless://00000000-0000-4000-8000-000000000000@%s:%d?encryption=none&security=none&type=tcp#%s",
+		address, port, encodeURIComponent(n.remark))
+}
+
 func (n statusNode) clashProxy() map[string]any {
 	address, port := n.endpoint()
 	return map[string]any{

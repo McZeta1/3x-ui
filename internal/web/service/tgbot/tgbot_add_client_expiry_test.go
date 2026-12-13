@@ -33,9 +33,9 @@ func TestAddClientExpiryPresetReplacesTheTerm(t *testing.T) {
 		days string
 		want string
 	}{
-		{"30", "Expire: 30 Days"},  // not 37: a second tap replaces the first
-		{"90", "Expire: 90 Days"},  // not 97, which accumulating would show
-		{"0", "Expire: Unlimited"}, // the Unlimited button clears the term
+		{"30", "Окончание: 30 Days"},  // not 37: a second tap replaces the first
+		{"90", "Окончание: 90 Days"},  // not 97, which accumulating would show
+		{"0", "Окончание: Unlimited"}, // the Unlimited button clears the term
 	} {
 		t.Run(tc.days, func(t *testing.T) {
 			// A term left by an earlier preset; every row has to fail on its own

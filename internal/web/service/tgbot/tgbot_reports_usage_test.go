@@ -331,8 +331,8 @@ func TestClientUsageDoesNotLoadTheInboundPerClient(t *testing.T) {
 
 	(&Tgbot{}).getClientUsage(ownerTgID, ownerTgID, screenEditOrReplace)
 
-	if got := strings.Join(sent(), "\n"); !strings.Contains(got, "shared-inbound") {
-		t.Fatalf("no client listed with its inbound: %q", got)
+	if got := strings.Join(sent(), "\n"); !strings.Contains(got, "owned-0") {
+		t.Fatalf("no client listed: %q", got)
 	}
 	if wholeRows >= owned {
 		t.Fatalf("the inbound row was loaded %d times for %d clients", wholeRows, owned)

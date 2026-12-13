@@ -55,7 +55,8 @@ func TestSubscriptionHwidReplacementRemovesRealNodes(t *testing.T) {
 	for _, tc := range []struct {
 		path, userAgent, format string
 	}{
-		{"/sub/", "Happ/4.0", "links"},
+		{"/sub/", "Happ/4.0", "json-array"},
+		{"/sub/", "v2rayNG/1.0", "links"},
 		{"/json/", "Happ/4.0", "json"},
 		{"/json/", "", "json"},
 		{"/clash/", "", "clash"},
@@ -81,7 +82,7 @@ func TestSubscriptionHwidReplacementRemovesRealNodes(t *testing.T) {
 					t.Fatal(err)
 				}
 				body = string(link)
-				if !strings.HasPrefix(body, "socks://192.0.2.1:1#") {
+				if !strings.HasPrefix(body, "vless://00000000-0000-4000-8000-000000000000@192.0.2.1:1?") {
 					t.Fatalf("replacement link = %s", body)
 				}
 			case "json", "json-array":
@@ -200,7 +201,7 @@ func TestSubscriptionHwidReplacementForMissingHwidAndAutoJSON(t *testing.T) {
 		if rec.Code != http.StatusOK || rec.Header().Get("X-Hwid-Active") != "true" || rec.Header().Get("X-Hwid-Not-Supported") != "" {
 			t.Fatalf("%s missing HWID = %d %v", path, rec.Code, rec.Header())
 		}
-		if path == "/sub/" && !strings.HasPrefix(rec.Body.String(), "socks://192.0.2.1:1#") {
+		if path == "/sub/" && !strings.HasPrefix(rec.Body.String(), "vless://00000000-0000-4000-8000-000000000000@192.0.2.1:1?") {
 			t.Fatalf("unencrypted replacement = %s", rec.Body)
 		}
 		if path == "/json/" && !strings.HasPrefix(rec.Body.String(), "[") {
@@ -467,5 +468,36 @@ func TestSubscriptionHwidStatusHidesUnknownVersusDisabled(t *testing.T) {
 	}
 	if disabled.Body.Len() != 0 {
 		t.Fatalf("404 body = %q, want empty", disabled.Body.String())
+	}
+}
+
+func TestHwidLimitTemplateAndNoDuplicateAnnounce(t *testing.T) {
+	router, subID := initHwidSubRouter(t, 1, WithSUBEncryption(false))
+	if err := database.GetDB().Create(&model.Setting{Key: "subHwidRejectWithConfig", Value: "true"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := database.GetDB().Create(&model.Setting{Key: "subHwidLimitTemplate", Value: "LIMIT {{LIMIT}}/{{REGISTERED}}"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if rec := requestSub(t, router, http.MethodGet, "/sub/"+subID+"?view=raw", "device-owner", ""); rec.Code != http.StatusOK {
+		t.Fatalf("register owner = %d", rec.Code)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/sub/"+subID+"?view=raw", nil)
+	req.Header.Set("User-Agent", "Happ/4.0")
+	req.Header.Set("X-HWID", "second-device")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("rejection = %d, body=%s", rec.Code, rec.Body)
+	}
+	if got := rec.Header().Get("Announce"); got != "" {
+		t.Fatalf("Announce = %q, want no duplicate header", got)
+	}
+	var configs []map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &configs); err != nil || len(configs) != 1 {
+		t.Fatalf("configs = %s, err=%v", rec.Body, err)
+	}
+	if got := configs[0]["remarks"]; got != "LIMIT 1/1" {
+		t.Fatalf("remarks = %v, want LIMIT 1/1", got)
 	}
 }

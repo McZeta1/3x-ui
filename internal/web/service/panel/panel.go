@@ -32,12 +32,15 @@ type PanelService struct{}
 // On the dev channel the version fields carry a "dev+<sha>" label and the commit
 // fields hold the short SHAs that drive the update-available decision.
 type PanelUpdateInfo struct {
-	Channel         string `json:"channel"`
-	CurrentVersion  string `json:"currentVersion"`
-	LatestVersion   string `json:"latestVersion"`
-	CurrentCommit   string `json:"currentCommit,omitempty"`
-	LatestCommit    string `json:"latestCommit,omitempty"`
-	UpdateAvailable bool   `json:"updateAvailable"`
+	Channel                 string          `json:"channel"`
+	CurrentVersion          string          `json:"currentVersion"`
+	LatestVersion           string          `json:"latestVersion"`
+	CurrentCommit           string          `json:"currentCommit,omitempty"`
+	LatestCommit            string          `json:"latestCommit,omitempty"`
+	UpdateAvailable         bool            `json:"updateAvailable"`
+	OfficialUpdateAvailable bool            `json:"officialUpdateAvailable"`
+	Repo                    *RepoUpdateInfo `json:"repo,omitempty"`
+	RepoError               string          `json:"repoError,omitempty"`
 }
 
 const (
@@ -127,24 +130,57 @@ func (s *PanelService) RestartPanel(delay time.Duration) error {
 	return nil
 }
 
+var officialUpdateCache struct {
+	mu  sync.Mutex
+	at  time.Time
+	dev bool
+	val *PanelUpdateInfo
+}
+
+const officialUpdateCacheTTL = 5 * time.Minute
+
 // GetUpdateInfo checks GitHub for the latest 3x-ui release. When the dev channel
 // is enabled on a dev build it compares commits against the rolling dev release;
 // otherwise it compares versions against the latest stable tag.
 func (s *PanelService) GetUpdateInfo() (*PanelUpdateInfo, error) {
-	if devChannelActive() {
-		return getDevUpdateInfo()
+	dev := devChannelActive()
+	officialUpdateCache.mu.Lock()
+	if officialUpdateCache.val != nil && officialUpdateCache.dev == dev && time.Since(officialUpdateCache.at) < officialUpdateCacheTTL {
+		cached := *officialUpdateCache.val
+		officialUpdateCache.mu.Unlock()
+		return &cached, nil
 	}
-	latest, err := fetchLatestPanelVersion()
+	officialUpdateCache.mu.Unlock()
+
+	var info *PanelUpdateInfo
+	var err error
+	if dev {
+		info, err = getDevUpdateInfo()
+	} else {
+		var latest string
+		latest, err = fetchLatestPanelVersion()
+		if err == nil {
+			current := config.GetBaseVersion()
+			available := isNewerVersion(latest, current)
+			info = &PanelUpdateInfo{
+				Channel:                 "stable",
+				CurrentVersion:          current,
+				LatestVersion:           latest,
+				UpdateAvailable:         available,
+				OfficialUpdateAvailable: available,
+			}
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
-	current := config.GetBaseVersion()
-	return &PanelUpdateInfo{
-		Channel:         "stable",
-		CurrentVersion:  current,
-		LatestVersion:   latest,
-		UpdateAvailable: isNewerVersion(latest, current),
-	}, nil
+	snapshot := *info
+	officialUpdateCache.mu.Lock()
+	officialUpdateCache.at = time.Now()
+	officialUpdateCache.dev = dev
+	officialUpdateCache.val = &snapshot
+	officialUpdateCache.mu.Unlock()
+	return info, nil
 }
 
 // devChannelActive reports whether self-update should track the rolling dev
@@ -169,13 +205,15 @@ func getDevUpdateInfo() (*PanelUpdateInfo, error) {
 		return nil, fmt.Errorf("dev release commit is unknown")
 	}
 	currentCommit := config.GetBuildCommit()
+	available := !commitsEqual(currentCommit, latestCommit)
 	return &PanelUpdateInfo{
-		Channel:         "dev",
-		CurrentVersion:  config.GetPanelVersion(),
-		CurrentCommit:   shortCommit(currentCommit),
-		LatestCommit:    shortCommit(latestCommit),
-		LatestVersion:   "dev+" + shortCommit(latestCommit),
-		UpdateAvailable: !commitsEqual(currentCommit, latestCommit),
+		Channel:                 "dev",
+		CurrentVersion:          config.GetPanelVersion(),
+		CurrentCommit:           shortCommit(currentCommit),
+		LatestCommit:            shortCommit(latestCommit),
+		LatestVersion:           "dev+" + shortCommit(latestCommit),
+		UpdateAvailable:         available,
+		OfficialUpdateAvailable: available,
 	}, nil
 }
 
@@ -441,7 +479,7 @@ func fetchPanelRelease(tag string) (*service.Release, error) {
 	if tag != "" {
 		url = "https://api.github.com/repos/MHSanaei/3x-ui/releases/tags/" + tag
 	}
-	client := (&service.SettingService{}).NewProxiedHTTPClient(10 * time.Second)
+	client := (&service.SettingService{}).NewProxiedHTTPClient(5 * time.Second)
 	req, reqErr := http.NewRequestWithContext(context.Background(), http.MethodGet, url, nil)
 	if reqErr != nil {
 		return nil, reqErr

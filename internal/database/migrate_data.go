@@ -60,8 +60,12 @@ func migrationModels() []any {
 		&model.ClientGlobalTraffic{},
 		&model.NodePendingReset{},
 		&model.OutboundSubscription{},
+		&model.HappProfileSubscription{},
+		&model.HappWhitelistProfile{},
+		&model.ClientWhitelistProfile{},
 		&model.SubBalancer{},
 		&model.TuicTrafficReceipt{},
+		&model.XrayTrafficReceipt{},
 		&model.ClientTrafficWindow{},
 		&model.ClientChangeLog{},
 	}

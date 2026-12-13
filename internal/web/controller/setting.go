@@ -16,6 +16,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service/discord"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service/email"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service/panel"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/service/tgbot"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/session"
 
 	"github.com/gin-gonic/gin"
@@ -104,6 +105,7 @@ func (a *SettingController) validateRegex(c *gin.Context) {
 // getAllSetting retrieves all current settings as the browser-safe view:
 // secret values are redacted and surfaced as has* presence flags instead.
 func (a *SettingController) getAllSetting(c *gin.Context) {
+	service.RememberPanelHost(c.Request.Host)
 	allSetting, err := a.settingService.GetAllSettingView()
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.settings.toasts.getSettings"), err)
@@ -114,6 +116,7 @@ func (a *SettingController) getAllSetting(c *gin.Context) {
 
 // getDefaultSettings retrieves the default settings based on the host.
 func (a *SettingController) getDefaultSettings(c *gin.Context) {
+	service.RememberPanelHost(c.Request.Host)
 	result, err := a.settingService.GetDefaultSettings(c.Request.Host)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.settings.toasts.getSettings"), err)
@@ -128,6 +131,7 @@ func (a *SettingController) getFactoryDefaults(c *gin.Context) {
 
 // updateSetting updates all settings with the provided data.
 func (a *SettingController) updateSetting(c *gin.Context) {
+	service.RememberPanelHost(c.Request.Host)
 	form, ok := middleware.BindAndValidate[updateSettingForm](c)
 	if !ok {
 		return
@@ -154,6 +158,10 @@ func (a *SettingController) updateSetting(c *gin.Context) {
 				return
 			}
 		}
+	}
+	if err := tgbot.ValidateAdminChats(allSetting.TgBotChatId); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), err)
+		return
 	}
 	err := a.settingService.UpdateAllSetting(allSetting, service.SecretClears{
 		TgBotToken:       form.ClearTgBotToken,
@@ -183,7 +191,9 @@ func (a *SettingController) updateSetting(c *gin.Context) {
 				oldTgChatId != allSetting.TgBotChatId ||
 				oldTgAPIServer != allSetting.TgBotAPIServer))
 		if tgChanged {
-			reloadTgbotFunc()
+			if reloadErr := reloadTgbotFunc(); reloadErr != nil {
+				err = reloadErr
+			}
 		}
 	}
 	if err == nil && reloadDiscordFunc != nil {
@@ -350,8 +360,8 @@ func (a *SettingController) testTgBot(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "pages.settings.tgBotNotEnabled"), errors.New("telegram bot disabled"))
 		return
 	}
-	// Import tgbot package would create a circular dependency, so we call
-	// the test through the global function registered at startup.
+	// The live bot instance is wired in at startup, so the test goes through
+	// the registered hook instead of building a second receiver here.
 	if testTgFunc != nil {
 		if err := testTgFunc(); err != nil {
 			jsonMsg(c, I18nWeb(c, "pages.settings.tgTestFailed")+": "+err.Error(), err)
@@ -406,9 +416,9 @@ var testTgFunc func() error
 func SetTestTgFunc(fn func() error) { testTgFunc = fn }
 
 // reloadTgbotFunc is wired from the web layer; importing tgbot here would be a circular dependency.
-var reloadTgbotFunc func()
+var reloadTgbotFunc func() error
 
-func SetReloadTgbotFunc(fn func()) { reloadTgbotFunc = fn }
+func SetReloadTgbotFunc(fn func() error) { reloadTgbotFunc = fn }
 
 // emailService is set from web layer.
 var emailService *email.EmailService

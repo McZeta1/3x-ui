@@ -5,6 +5,7 @@ package sys
 import (
 	"encoding/binary"
 	"fmt"
+	"os"
 	"sync"
 	"syscall"
 
@@ -12,7 +13,10 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-var SIGUSR1 = syscall.SIGUSR1
+var (
+	SIGUSR1 = syscall.SIGUSR1
+	SIGUSR2 = syscall.SIGUSR2
+)
 
 func GetTCPCount() (int, error) {
 	stats, err := net.Connections("tcp")
@@ -88,4 +92,14 @@ func CPUPercentRaw() (float64, error) {
 		pct = 100
 	}
 	return pct, nil
+}
+
+// Reexec replaces the running process with the binary now on disk, keeping the
+// PID so systemd, Docker, and the panel's own restart policy see no gap.
+func Reexec() error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	return syscall.Exec(exe, os.Args, os.Environ())
 }

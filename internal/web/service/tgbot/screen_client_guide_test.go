@@ -54,29 +54,21 @@ func TestParseGuideCallback(t *testing.T) {
 	}
 }
 
-// A customer reaches the guide from home and reads the chosen platform's steps
-// on the same screen, whether they hold one config or several.
-func TestCustomerOpensTheSetupGuideFromHome(t *testing.T) {
+// The compact customer home deliberately no longer advertises the setup guide;
+// only the subscription and device controls remain.
+func TestCustomerHomeNoLongerExposesTheSetupGuide(t *testing.T) {
 	localizeWithRealBundle(t)
 	tb, _ := newScreenTgbot(t, false)
 	initReportDB(t)
 	setTestAdmins(t)
 	seedClientForTgUser(t, 4242, "solo@x")
-	seedClientForTgUser(t, 5353, "first@x")
-	seedClientForTgUser(t, 5353, "second@x")
 
 	tb.screenClientHome(4242, 4242)
-	if markup := screenMarkup(t, tb, 4242); !strings.Contains(markup, `"`+cbClientGuide+`"`) || !strings.Contains(markup, `"client_one_link"`) {
-		t.Errorf("the one-config home lacks Get one or the guide: %s", markup)
+	markup := screenMarkup(t, tb, 4242)
+	if strings.Contains(markup, cbClientGuide) || strings.Contains(markup, "client_one_link") {
+		t.Errorf("the compact home still exposes the guide or Get one: %s", markup)
 	}
-	tb.screenClientHome(5353, 5353)
-	if markup := screenMarkup(t, tb, 5353); !strings.Contains(markup, `"`+cbClientGuide+`"`) {
-		t.Errorf("the several-config home lacks the guide: %s", markup)
-	}
-
-	tapClientLinks(t, tb, 4242, "guide_android")
-	sc, _ := tb.screens().get(4242)
-	if !strings.Contains(sc.body, "v2rayNG") {
-		t.Errorf("the Android steps are not on the screen: %q", sc.body)
+	if !strings.Contains(markup, "client_subscription") || !strings.Contains(markup, "client_devices") {
+		t.Errorf("the compact home lacks its two controls: %s", markup)
 	}
 }

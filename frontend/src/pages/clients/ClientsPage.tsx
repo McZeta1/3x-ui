@@ -1,6 +1,7 @@
 import { lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useLocation, useSearchParams } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
   Badge,
@@ -30,6 +31,7 @@ import {
 import type { ColumnsType, TableProps } from 'antd/es/table';
 import {
   CheckCircleOutlined,
+  CalendarOutlined,
   ClockCircleOutlined,
   DeleteOutlined,
   DisconnectOutlined,
@@ -72,7 +74,8 @@ import ClientTrafficCell from '@/components/clients/ClientTrafficCell';
 import ClientSpeedTag, { isActiveSpeed } from '@/components/clients/ClientSpeedTag';
 import ClientCardComment from '@/components/clients/ClientCardComment';
 import AppSidebar from '@/layouts/AppSidebar';
-import { IntlUtil, SizeFormatter } from '@/utils';
+import { HttpUtil, IntlUtil, SizeFormatter } from '@/utils';
+import { oneMonthFrom } from '@/lib/clients/expiry';
 import { setMessageInstance } from '@/utils/messageBus';
 import { LazyMount } from '@/components/utility';
 import {
@@ -359,6 +362,7 @@ export default function ClientsPage() {
     bulkRemoveFromGroup,
     attach,
     setExternalLinks,
+    setWhitelistProfiles,
     bulkAttach,
     detach,
     bulkDetach,
@@ -395,11 +399,29 @@ export default function ClientsPage() {
   const hostsError = hosts.length > 0 ? '' : hostsFetchError;
 
   const [togglingEmail, setTogglingEmail] = useState<string | null>(null);
+  const [whitelistSavingEmail, setWhitelistSavingEmail] = useState<string | null>(null);
+  const { data: whitelistProfiles = [] } = useQuery({
+    queryKey: ['clients', 'whitelistProfiles'],
+    queryFn: async () => {
+      const msg = await HttpUtil.get<{ id: number }[]>(
+        '/panel/api/clients/whitelistProfiles',
+        undefined,
+        { silent: true },
+      );
+      return msg?.success && Array.isArray(msg.obj) ? msg.obj : [];
+    },
+    staleTime: 5 * 60_000,
+  });
+  const whitelistProfileIds = useMemo(
+    () => whitelistProfiles.map((profile) => profile.id),
+    [whitelistProfiles],
+  );
   const [formOpen, setFormOpen] = useState(false);
   const [formMode, setFormMode] = useState<'add' | 'edit'>('add');
   const [editingClient, setEditingClient] = useState<ClientRecord | null>(null);
   const [editingAttachedIds, setEditingAttachedIds] = useState<number[]>([]);
   const [editingExternalLinks, setEditingExternalLinks] = useState<ExternalLink[]>([]);
+  const [editingWhitelistIds, setEditingWhitelistIds] = useState<number[]>([]);
   const [editingTunnelAllowedIPs, setEditingTunnelAllowedIPs] = useState<Record<number, string>>(
     {},
   );
@@ -488,11 +510,18 @@ export default function ClientsPage() {
     return () => window.clearTimeout(handle);
   }, [searchKey]);
 
-  useEffect(() => {
-    // Reset to page 1 whenever a filter or sort changes — otherwise an empty
-    // result set on a high page number leaves the user staring at "no clients".
+  // A filter or sort change returns to page 1 — otherwise an empty result set
+  // on a high page number leaves the user staring at "no clients".
+  const [pagedFor, setPagedFor] = useState({ debouncedSearch, filters, sortColumn, sortOrder });
+  if (
+    pagedFor.debouncedSearch !== debouncedSearch ||
+    pagedFor.filters !== filters ||
+    pagedFor.sortColumn !== sortColumn ||
+    pagedFor.sortOrder !== sortOrder
+  ) {
+    setPagedFor({ debouncedSearch, filters, sortColumn, sortOrder });
     setCurrentPage(1);
-  }, [debouncedSearch, filters, sortColumn, sortOrder]);
+  }
 
   // The node filter maps onto inbound ids client-side (#4997): the paging API
   // already accepts an inbound CSV, so nodes never have to reach the backend.
@@ -551,12 +580,15 @@ export default function ClientsPage() {
   // traffic push replaces the row object of every client whose counters moved,
   // so the memo would miss on exactly the rows that are busy. Reading through
   // the ref also means a modal opened mid-poll shows current usage.
-  const rowsByEmail = useRef(new Map<string, ClientRecord>());
-  rowsByEmail.current = useMemo(() => {
+  const clientsByEmail = useMemo(() => {
     const map = new Map<string, ClientRecord>();
     for (const c of clients) map.set(c.email, c);
     return map;
   }, [clients]);
+  const rowsByEmail = useRef(clientsByEmail);
+  useEffect(() => {
+    rowsByEmail.current = clientsByEmail;
+  }, [clientsByEmail]);
 
   const onlineSet = useMemo(() => new Set(onlines || []), [onlines]);
   const inboundsById = useMemo(() => {
@@ -690,6 +722,7 @@ export default function ClientsPage() {
     setEditingClient(null);
     setEditingAttachedIds([]);
     setEditingExternalLinks([]);
+    setEditingWhitelistIds([]);
     setEditingTunnelAllowedIPs({});
     setFormOpen(true);
   }
@@ -707,6 +740,9 @@ export default function ClientsPage() {
       const ids = full?.inboundIds ?? (Array.isArray(row.inboundIds) ? row.inboundIds : []);
       setEditingAttachedIds([...ids]);
       setEditingExternalLinks(Array.isArray(full?.externalLinks) ? [...full.externalLinks] : []);
+      setEditingWhitelistIds(
+        Array.isArray(full?.whitelistProfileIds) ? [...full.whitelistProfileIds] : [],
+      );
       setEditingTunnelAllowedIPs(full?.tunnelAllowedIPs ?? {});
       setFormOpen(true);
     },
@@ -751,6 +787,45 @@ export default function ClientsPage() {
       });
     },
     [modal, t, resetTraffic, messageApi],
+  );
+
+  const onSetExpiry = useCallback(
+    (email: string) => {
+      const row = rowsByEmail.current.get(email);
+      if (!row?.email) return;
+      const expiry = oneMonthFrom();
+      modal.confirm({
+        title: `${t('pages.clients.setExpiry')} — ${row.email}`,
+        content: t('pages.clients.setExpiryConfirm', {
+          date: IntlUtil.formatDate(expiry, datepicker),
+        }),
+        okText: t('confirm'),
+        cancelText: t('cancel'),
+        onOk: async () => {
+          const msg = await update(row.email, { expiryTime: expiry });
+          if (msg?.success) messageApi.success(t('pages.clients.toasts.expiryUpdated'));
+        },
+      });
+    },
+    [modal, t, update, messageApi, datepicker],
+  );
+
+  const onToggleWhitelist = useCallback(
+    async (row: ClientRecord, enabled: boolean) => {
+      if (whitelistProfileIds.length === 0) return;
+      setWhitelistSavingEmail(row.email);
+      try {
+        const msg = await setWhitelistProfiles(row.email, enabled ? whitelistProfileIds : []);
+        if (msg?.success) {
+          messageApi.success(
+            t(enabled ? 'pages.clients.whitelistEnabled' : 'pages.clients.whitelistDisabled'),
+          );
+        }
+      } finally {
+        setWhitelistSavingEmail(null);
+      }
+    },
+    [whitelistProfileIds, setWhitelistProfiles, messageApi, t],
   );
 
   const onShowInfo = useCallback(
@@ -1006,13 +1081,19 @@ export default function ClientsPage() {
     async (
       payload: Record<string, unknown> | { client: Record<string, unknown>; inboundIds: number[] },
       meta:
-        | { isEdit: false; email: string; externalLinks: ExternalLinkInput[] }
+        | {
+            isEdit: false;
+            email: string;
+            externalLinks: ExternalLinkInput[];
+            whitelistProfileIds: number[];
+          }
         | {
             isEdit: true;
             email: string;
             attach: number[];
             detach: number[];
             externalLinks: ExternalLinkInput[];
+            whitelistProfileIds: number[];
           },
     ) => {
       if (!meta.isEdit) {
@@ -1020,6 +1101,10 @@ export default function ClientsPage() {
         if (!createMsg?.success) return createMsg;
         if (meta.email && meta.externalLinks.length > 0) {
           const r = await setExternalLinks(meta.email, meta.externalLinks);
+          if (!r?.success) return r;
+        }
+        if (meta.email) {
+          const r = await setWhitelistProfiles(meta.email, meta.whitelistProfileIds);
           if (!r?.success) return r;
         }
         return createMsg;
@@ -1040,9 +1125,11 @@ export default function ClientsPage() {
       // Always replace the client's external links (an empty set clears them).
       const r = await setExternalLinks(emailKey, meta.externalLinks);
       if (!r?.success) return r;
+      const w = await setWhitelistProfiles(emailKey, meta.whitelistProfileIds);
+      if (!w?.success) return w;
       return updateMsg;
     },
-    [create, update, attach, detach, setExternalLinks],
+    [create, update, attach, detach, setExternalLinks, setWhitelistProfiles],
   );
 
   const pageClass = useMemo(() => {
@@ -1062,13 +1149,14 @@ export default function ClientsPage() {
       {
         title: t('pages.clients.actions'),
         key: 'actions',
-        width: 200,
+        width: 220,
         render: (_v, record) => (
           <ClientRowActions
             email={record.email}
             onShowQr={onShowQr}
             onShowInfo={onShowInfo}
             onResetTraffic={onResetTraffic}
+            onSetExpiry={onSetExpiry}
             onEdit={onEdit}
             onDelete={onDelete}
           />
@@ -1179,6 +1267,36 @@ export default function ClientsPage() {
         },
       },
       {
+        title: t('pages.clients.tabWhitelist'),
+        key: 'whitelist',
+        width: 110,
+        align: 'center',
+        render: (_v, record) => {
+          const selected = record.whitelistProfileIds ?? [];
+          const allSelected =
+            whitelistProfileIds.length > 0 &&
+            whitelistProfileIds.every((id) => selected.includes(id));
+          const someSelected = selected.length > 0 && !allSelected;
+          return (
+            <Tooltip
+              title={
+                whitelistProfileIds.length === 0
+                  ? t('pages.clients.noWhitelistProfiles')
+                  : t('pages.clients.tabWhitelist')
+              }
+            >
+              <Checkbox
+                checked={allSelected}
+                indeterminate={someSelected}
+                disabled={whitelistProfileIds.length === 0 || whitelistSavingEmail === record.email}
+                aria-label={t('pages.clients.tabWhitelist')}
+                onChange={(event) => void onToggleWhitelist(record, event.target.checked)}
+              />
+            </Tooltip>
+          );
+        },
+      },
+      {
         title: t('pages.clients.traffic'),
         key: 'traffic',
         width: 300,
@@ -1240,6 +1358,10 @@ export default function ClientsPage() {
       datepicker,
       trafficDiff,
       clientSpeed,
+      onSetExpiry,
+      onToggleWhitelist,
+      whitelistProfileIds,
+      whitelistSavingEmail,
     ],
   );
 
@@ -1825,13 +1947,13 @@ export default function ClientsPage() {
                                     )}
                                     <div className="card-actions">
                                       <Tooltip title={t('pages.clients.clientInfo')}>
-                                        <InfoCircleOutlined
+                                        <Button
+                                          type="text"
+                                          size="small"
                                           className="row-action-trigger"
-                                          role="button"
-                                          tabIndex={0}
+                                          icon={<InfoCircleOutlined aria-hidden />}
                                           aria-label={t('pages.clients.clientInfo')}
                                           onClick={() => onShowInfo(row.email)}
-                                          onKeyDown={activateOnKey(() => onShowInfo(row.email))}
                                         />
                                       </Tooltip>
                                       <Switch
@@ -1865,6 +1987,16 @@ export default function ClientsPage() {
                                                 </>
                                               ),
                                               onClick: () => onResetTraffic(row.email),
+                                            },
+                                            {
+                                              key: 'set-expiry',
+                                              label: (
+                                                <>
+                                                  <CalendarOutlined aria-hidden />{' '}
+                                                  {t('pages.clients.setExpiry')}
+                                                </>
+                                              ),
+                                              onClick: () => onSetExpiry(row.email),
                                             },
                                             {
                                               key: 'edit',
@@ -1937,6 +2069,7 @@ export default function ClientsPage() {
             client={editingClient}
             attachedIds={editingAttachedIds}
             attachedExternalLinks={editingExternalLinks}
+            attachedWhitelistIds={editingWhitelistIds}
             tunnelAllowedIPs={editingTunnelAllowedIPs}
             inbounds={inbounds}
             tgBotEnable={tgBotEnable}

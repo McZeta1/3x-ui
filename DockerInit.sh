@@ -1,50 +1,9 @@
 #!/bin/sh
 set -e
-# $1 is Docker's TARGETARCH and $2 its TARGETVARIANT (v6/v7 on arm). The
-# platform names match the release archives and the mtg-multi packages.
-case $1 in
-    amd64 | "")
-        PLATFORM="amd64"
-        ;;
-    arm64 | armv8 | aarch64)
-        PLATFORM="arm64"
-        ;;
-    arm | arm32 | armv7)
-        PLATFORM="armv7"
-        if [ "$2" = "v6" ]; then
-            PLATFORM="armv6"
-        fi
-        ;;
-    armv6)
-        PLATFORM="armv6"
-        ;;
-    386 | i386)
-        PLATFORM="386"
-        ;;
-    *)
-        echo "DockerInit: unsupported architecture '$1'" >&2
-        exit 1
-        ;;
-esac
-case $PLATFORM in
-    amd64) XRAY_ZIP="64" ;;
-    arm64) XRAY_ZIP="arm64-v8a" ;;
-    armv7) XRAY_ZIP="arm32-v7a" ;;
-    armv6) XRAY_ZIP="arm32-v6" ;;
-    386) XRAY_ZIP="32" ;;
-esac
-# The panel looks binaries up by GOARCH; on arm Xray's is "arm32"
-# (internal/xray/process.go) and mtg's plain "arm", as install.sh renames them.
-case $PLATFORM in
-    armv7 | armv6)
-        XRAY_BIN="xray-linux-arm32"
-        MTG_BIN="mtg-linux-arm"
-        ;;
-    *)
-        XRAY_BIN="xray-linux-${PLATFORM}"
-        MTG_BIN="mtg-linux-${PLATFORM}"
-        ;;
-esac
+PLATFORM="amd64"
+XRAY_ZIP="64"
+XRAY_BIN="xray-linux-amd64"
+MTG_BIN="mtg-linux-amd64"
 MTG_MULTI_VER=$(curl -sfL "https://api.github.com/repos/mhsanaei/mtg-multi/releases/latest" | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n 1)
 if [ -z "$MTG_MULTI_VER" ]; then
     echo "DockerInit: could not resolve the latest mtg-multi release tag" >&2

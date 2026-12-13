@@ -37,6 +37,8 @@ export class AllSetting {
   subExpiredTemplate = '⛔ {{EMAIL}} | Expired: {{EXPIRE_DATE}}';
   subTrafficDepletedTemplate =
     '🚫 {{EMAIL}} | Traffic Depleted | {{TRAFFIC_USED}}/{{TRAFFIC_TOTAL}}';
+  subHwidLimitTemplate = '📱 Device limit reached';
+  subDisabledTemplate = '⛔ {{EMAIL}} | Subscription disabled';
   datepicker: 'gregorian' | 'jalalian' = 'gregorian';
   tgBotEnable = false;
   tgBotToken = '';
@@ -75,8 +77,14 @@ export class AllSetting {
   subClashPath = '/clash/';
   subDomain = '';
   externalTrafficInformEnable = false;
+  externalTrafficInformInterval = 5;
+  inboundHealthEnable = false;
+  inboundHealthInterval = 5;
+  inboundHealthThreshold = 50;
   externalTrafficInformURI = '';
   restartXrayOnClientDisable = true;
+  restartXrayOnClientDepleted = true;
+  nodeTrafficFetchTimeout = 4;
   mcpEnable = false;
   subCertFile = '';
   subKeyFile = '';

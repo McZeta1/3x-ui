@@ -25,8 +25,10 @@ var name string
 // stay empty for a plain `go build` and for stable tagged releases, which is how
 // IsDevBuild tells a rolling dev build apart from a stable/local one.
 var (
-	buildCommit string
-	buildDate   string
+	buildCommit       string
+	buildDate         string
+	buildBranch       string
+	buildCustomCommit string
 )
 
 // LogLevel represents the logging level for the application.
@@ -63,6 +65,34 @@ func GetBuildCommit() string {
 // GetBuildDate returns the UTC build timestamp injected at build time, or empty.
 func GetBuildDate() string {
 	return strings.TrimSpace(buildDate)
+}
+
+// GetBuildBranch returns the custom fork branch the binary was built from.
+func GetBuildBranch() string {
+	return strings.TrimSpace(buildBranch)
+}
+
+// GetBuildCustomCommit returns the source commit of a custom fork build. It is
+// separate from buildCommit so a custom stable build still reports 3.12.0.
+func GetBuildCustomCommit() string {
+	return strings.TrimSpace(buildCustomCommit)
+}
+
+// GetRepoSlug returns the owner/repo the panel tracks for custom updates.
+func GetRepoSlug() string {
+	slug := strings.TrimSpace(os.Getenv("XUI_REPO_SLUG"))
+	if slug == "" {
+		slug = "McZeta1/3x-ui"
+	}
+	return slug
+}
+
+// GetRepoToken returns an optional token for the tracked repository.
+func GetRepoToken() string {
+	if token := strings.TrimSpace(os.Getenv("XUI_REPO_TOKEN")); token != "" {
+		return token
+	}
+	return strings.TrimSpace(os.Getenv("GITHUB_TOKEN"))
 }
 
 // IsDevBuild reports whether this binary is a CI per-commit (dev channel) build,

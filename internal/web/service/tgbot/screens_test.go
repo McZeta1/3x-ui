@@ -675,22 +675,22 @@ func sheetBytesForTest(t *testing.T, file *telego.InputFile) []byte {
 // ord is rune to int, for the emoji range checks in the menu tests.
 func ord(ch rune) int { return int(ch) }
 
-// localizeWithRealBundle points the bot localizer at the shipped en-US file, so
+// localizeWithRealBundle points the Telegram bot localizer at the shipped Russian file, so
 // a test sees the text a user would, not the bare key.
 func localizeWithRealBundle(t *testing.T) {
 	t.Helper()
-	path := filepath.Join(repoRootForTest(t), "internal/web/translation/en-US.json")
+	path := filepath.Join(repoRootForTest(t), "internal/web/translation/ru-RU.json")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("read %s: %v", path, err)
 	}
-	bundle := i18n.NewBundle(language.MustParse("en-US"))
+	bundle := i18n.NewBundle(language.MustParse("ru-RU"))
 	bundle.RegisterUnmarshalFunc("json", json.Unmarshal)
 	if _, err := bundle.ParseMessageFileBytes(data, path); err != nil {
 		t.Fatalf("parse %s: %v", path, err)
 	}
-	orig := locale.SwapBotLocalizer(i18n.NewLocalizer(bundle, "en-US"))
-	t.Cleanup(func() { locale.SwapBotLocalizer(orig) })
+	orig := locale.SwapTgBotLocalizer(i18n.NewLocalizer(bundle, "ru-RU"))
+	t.Cleanup(func() { locale.SwapTgBotLocalizer(orig) })
 }
 
 // seeding a client bound to a Telegram user, which the client screens key on
@@ -728,9 +728,9 @@ func TestClientBackButtonIsAllowed(t *testing.T) {
 	}
 }
 
-// A client with one subscription has nothing to choose: the links must open
-// directly instead of asking the client to tap its own name.
-func TestClientMenuWithOneSubscriptionOpensLinksDirectly(t *testing.T) {
+// A client with one subscription lands on the compact card with exactly the
+// subscription and device controls.
+func TestClientMenuWithOneSubscriptionOpensSummaryDirectly(t *testing.T) {
 	tb, calls := newScreenTgbot(t, false)
 	initReportDB(t)
 	setTestAdmins(t)
@@ -746,16 +746,14 @@ func TestClientMenuWithOneSubscriptionOpensLinksDirectly(t *testing.T) {
 		t.Fatal("no screen was tracked")
 	}
 	markup, _ := json.Marshal(sc.markup)
-	// The client's own top level: its subscription's real actions, right there,
-	// and none of the controls that used to do nothing.
-	for _, want := range []string{"client_sub_links", "client_qr_links"} {
+	for _, want := range []string{"client_subscription", "client_devices"} {
 		if !strings.Contains(string(markup), want) {
 			t.Errorf("the client's menu lacks %s: %s", want, markup)
 		}
 	}
-	for _, gone := range []string{"client_commands", "client_traffic", "pleaseChoose", "\"home\""} {
+	for _, gone := range []string{"client_commands", "client_traffic", "client_one_link", "client_qr_links", cbClientGuide, "\"home\""} {
 		if strings.Contains(string(markup), gone) {
-			t.Errorf("the dead or pointless %s control is still offered: %s", gone, markup)
+			t.Errorf("the removed %s control is still offered: %s", gone, markup)
 		}
 	}
 }
@@ -1103,7 +1101,7 @@ func TestBroadcastCopyToAClientCarriesHide(t *testing.T) {
 	}
 	// A blank label would be worse than English: a client's language need not be
 	// one the panel ships.
-	if !strings.Contains(got, "Hide") {
+	if !strings.Contains(got, "Скрыть") {
 		t.Errorf("the hide button has no visible label: %s", got)
 	}
 }
@@ -1323,5 +1321,25 @@ func TestAdminTappingTheClientCardQRCodeDrawsTheCode(t *testing.T) {
 	}
 	if countMethod(calls(), "sendPhoto") == 0 && countMethod(calls(), "editMessageMedia") == 0 {
 		t.Error("the qr screen was never drawn")
+	}
+}
+
+// Every screen separates its title from the body with one blank line.
+func TestScreenHeaderHasABlankLineBeforeTheBody(t *testing.T) {
+	tb, calls := newScreenTgbot(t, false)
+
+	sc := tb.newScreen("main", "тело экрана")
+	tb.setScreenTitle(sc, "Заголовок")
+	tb.renderScreen(1, sc)
+
+	sent := ""
+	for _, call := range calls() {
+		if call.Method == "sendPhoto" || call.Method == "sendMessage" {
+			sent = call.text()
+			break
+		}
+	}
+	if want := "<b>Заголовок</b>\r\n\r\nтело экрана"; sent != want {
+		t.Errorf("screen text = %q, want %q", sent, want)
 	}
 }

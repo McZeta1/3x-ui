@@ -48,6 +48,7 @@ interface SubSettings {
   happLinkEnable: boolean;
   subURI: string;
   subJsonURI: string;
+  subHappURI: string;
   subJsonEnable: boolean;
   subClashURI: string;
   subClashEnable: boolean;
@@ -267,6 +268,7 @@ export function useClients(options: UseClientsOptions = {}) {
       happLinkEnable: defaults.happLinkEnable === true,
       subURI: (defaults.subURI as string) || '',
       subJsonURI: (defaults.subJsonURI as string) || '',
+      subHappURI: (defaults.subHappURI as string) || '',
       subJsonEnable: !!defaults.subJsonEnable,
       subClashURI: (defaults.subClashURI as string) || '',
       subClashEnable: !!defaults.subClashEnable,
@@ -277,6 +279,7 @@ export function useClients(options: UseClientsOptions = {}) {
       defaults.happLinkEnable,
       defaults.subURI,
       defaults.subJsonURI,
+      defaults.subHappURI,
       defaults.subJsonEnable,
       defaults.subClashURI,
       defaults.subClashEnable,
@@ -477,6 +480,18 @@ export function useClients(options: UseClientsOptions = {}) {
     },
   });
 
+  const setWhitelistProfilesMut = useMutation({
+    mutationFn: ({ email, profileIds }: { email: string; profileIds: number[] }) =>
+      HttpUtil.post(
+        `/panel/api/clients/${encodeURIComponent(email)}/whitelistProfiles`,
+        { profileIds },
+        { ...JSON_HEADERS, silentSuccess: true },
+      ),
+    onSuccess: (msg) => {
+      if (msg?.success) invalidateAll();
+    },
+  });
+
   const bulkAttachMut = useMutation({
     mutationFn: async (payload: {
       emails: string[];
@@ -657,6 +672,13 @@ export function useClients(options: UseClientsOptions = {}) {
       return setExternalLinksMut.mutateAsync({ email, externalLinks });
     },
     [setExternalLinksMut],
+  );
+  const setWhitelistProfiles = useCallback(
+    (email: string, profileIds: number[]) => {
+      if (!email) return Promise.resolve(null as unknown as Msg<unknown>);
+      return setWhitelistProfilesMut.mutateAsync({ email, profileIds });
+    },
+    [setWhitelistProfilesMut],
   );
   const bulkAttach = useCallback(
     (emails: string[], inboundIds: number[]) => {
@@ -894,6 +916,7 @@ export function useClients(options: UseClientsOptions = {}) {
     bulkRemoveFromGroup,
     attach,
     setExternalLinks,
+    setWhitelistProfiles,
     bulkAttach,
     detach,
     bulkDetach,

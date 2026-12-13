@@ -51,6 +51,7 @@ type User struct {
 
 // Inbound represents an Xray inbound configuration with traffic statistics and settings.
 type Inbound struct {
+	SnapshotRevision     string               `json:"-" gorm:"->;not null;default:''"`
 	Id                   int                  `json:"id" form:"id" gorm:"primaryKey;autoIncrement" example:"1"`                                                                                                     // Unique identifier
 	UserId               int                  `json:"-"`                                                                                                                                                            // Associated user ID
 	Up                   int64                `json:"up" form:"up"`                                                                                                                                                 // Upload traffic in bytes
@@ -941,12 +942,14 @@ type Node struct {
 
 	DownNotified bool `json:"-" gorm:"column:down_notified;default:false"`
 
-	InboundCount  int `json:"inboundCount" gorm:"-" example:"5"`
-	ClientCount   int `json:"clientCount" gorm:"-" example:"27"`
-	OnlineCount   int `json:"onlineCount" gorm:"-" example:"3"`
-	ActiveCount   int `json:"activeCount" gorm:"-" example:"23"`
-	DisabledCount int `json:"disabledCount" gorm:"-" example:"3"`
-	DepletedCount int `json:"depletedCount" gorm:"-" example:"1"`
+	InboundCount int `json:"inboundCount" gorm:"-" example:"5"`
+	ClientCount  int `json:"clientCount" gorm:"-" example:"27"`
+	OnlineCount  int `json:"onlineCount" gorm:"-" example:"3"`
+	// OnlineTotalCount also counts clients on inbounds this panel does not sync.
+	OnlineTotalCount int `json:"onlineTotalCount" gorm:"-" example:"7"`
+	ActiveCount      int `json:"activeCount" gorm:"-" example:"23"`
+	DisabledCount    int `json:"disabledCount" gorm:"-" example:"3"`
+	DepletedCount    int `json:"depletedCount" gorm:"-" example:"1"`
 
 	// ParentGuid + Transitive are set only when a node is surfaced as part of a
 	// node tree (#4983): direct nodes carry the master panel's own GUID, a
@@ -1035,6 +1038,7 @@ type Client struct {
 }
 
 type ClientRecord struct {
+	SnapshotRevision  string            `json:"-" gorm:"->;not null;default:''"`
 	Id                int               `json:"id" gorm:"primaryKey;autoIncrement"`
 	Email             string            `json:"email" gorm:"uniqueIndex;not null"`
 	SubID             string            `json:"subId" gorm:"index;column:sub_id"`
@@ -1560,6 +1564,61 @@ type OutboundSubscription struct {
 	UpdatedAt            int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
 	OutboundCount        int    `json:"outboundCount" gorm:"-"`
 }
+
+// HappProfileSubscription stores a remote array of complete Xray client
+// configurations. Selected profiles are delivered unchanged to Happ clients and
+// applied to the panel's own template as one namespaced set of entities.
+type HappProfileSubscription struct {
+	Id                 int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	Remark             string `json:"remark"`
+	Url                string `json:"url"`
+	UserAgent          string `json:"userAgent"`
+	XHwid              string `json:"xHwid" gorm:"column:x_hwid"`
+	Enabled            bool   `json:"enabled" gorm:"default:true"`
+	AllowPrivate       bool   `json:"allowPrivate" gorm:"default:false"`
+	AllowInsecure      bool   `json:"allowInsecure" gorm:"default:false"`
+	UpdateInterval     int    `json:"updateInterval" gorm:"default:3600"`
+	SelectedProfileIDs string `json:"-" gorm:"type:text"`
+	// WhitelistProfileIDs are served to selected clients but never applied to
+	// this panel; their full configs live in HappWhitelistProfile.
+	WhitelistProfileIDs string `json:"-" gorm:"type:text;column:whitelist_profile_ids"`
+	LastFetchedProfiles string `json:"-" gorm:"type:text"`
+	LastUpdated         int64  `json:"lastUpdated"`
+	LastAttempt         int64  `json:"lastAttempt"`
+	LastError           string `json:"lastError" gorm:"type:text"`
+	// ApplyState records the panel entities this source owns, so a refresh can
+	// update them in place and remove only what the provider itself dropped.
+	ApplyState     string `json:"-" gorm:"type:text;column:apply_state"`
+	LastApplied    int64  `json:"lastApplied" gorm:"column:last_applied"`
+	LastApplyError string `json:"lastApplyError" gorm:"type:text;column:last_apply_error"`
+	CreatedAt      int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
+	UpdatedAt      int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
+}
+
+// HappWhitelistProfile is one provider profile stored for client-side use. It
+// bypasses the panel: clients import its outbounds and balancers directly.
+type HappWhitelistProfile struct {
+	Id        int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	SourceId  int    `json:"sourceId" gorm:"column:source_id;index;uniqueIndex:idx_happ_whitelist_source_profile,priority:1"`
+	ProfileId string `json:"profileId" gorm:"column:profile_id;uniqueIndex:idx_happ_whitelist_source_profile,priority:2"`
+	Remark    string `json:"remark"`
+	RawJSON   string `json:"-" gorm:"column:raw_json;type:text"`
+	Enabled   bool   `json:"enabled" gorm:"default:true"`
+	CreatedAt int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
+	UpdatedAt int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
+}
+
+func (HappWhitelistProfile) TableName() string { return "happ_whitelist_profiles" }
+
+// ClientWhitelistProfile assigns one whitelist profile to one client record.
+type ClientWhitelistProfile struct {
+	Id                 int   `json:"id" gorm:"primaryKey;autoIncrement"`
+	ClientId           int   `json:"clientId" gorm:"column:client_id;index;uniqueIndex:idx_client_whitelist,priority:1"`
+	WhitelistProfileId int   `json:"whitelistProfileId" gorm:"column:whitelist_profile_id;index;uniqueIndex:idx_client_whitelist,priority:2"`
+	CreatedAt          int64 `json:"createdAt" gorm:"autoCreateTime:milli"`
+}
+
+func (ClientWhitelistProfile) TableName() string { return "client_whitelist_profiles" }
 
 // SubBalancer is one extra JSON-subscription config document whose members are
 // the selected inbounds' proxy outbounds. SortOrder shares SubSortIndex semantics.

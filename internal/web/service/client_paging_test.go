@@ -403,6 +403,22 @@ func TestListPagedPagination(t *testing.T) {
 func TestListPagedRowContents(t *testing.T) {
 	svc, inboundSvc, settingSvc := setupPagingServices(t)
 	seedPagingClients(t)
+	db := database.GetDB()
+	var bravo model.ClientRecord
+	if err := db.Where("email = ?", "bravo@x").First(&bravo).Error; err != nil {
+		t.Fatalf("load bravo: %v", err)
+	}
+	profile := model.HappWhitelistProfile{
+		SourceId: 1, ProfileId: "whitelist-1", Remark: "Provider", RawJSON: "{}", Enabled: true,
+	}
+	if err := db.Create(&profile).Error; err != nil {
+		t.Fatalf("create whitelist profile: %v", err)
+	}
+	if err := db.Create(&model.ClientWhitelistProfile{
+		ClientId: bravo.Id, WhitelistProfileId: profile.Id,
+	}).Error; err != nil {
+		t.Fatalf("attach whitelist profile: %v", err)
+	}
 
 	resp, err := svc.ListPaged(inboundSvc, settingSvc, ClientPageParams{PageSize: 50})
 	if err != nil {
@@ -423,6 +439,12 @@ func TestListPagedRowContents(t *testing.T) {
 	t.Run("an unattached client reports no inbounds", func(t *testing.T) {
 		if got := byEmail["kilo_1@x"].InboundIds; len(got) != 0 {
 			t.Fatalf("inboundIds = %v, want none", got)
+		}
+	})
+
+	t.Run("whitelist profile ids ride along with the row", func(t *testing.T) {
+		if got := byEmail["bravo@x"].WhitelistProfileIds; !slices.Equal(got, []int{profile.Id}) {
+			t.Fatalf("whitelistProfileIds = %v, want [%d]", got, profile.Id)
 		}
 	})
 

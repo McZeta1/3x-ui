@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   AutoComplete,
   Button,
+  Checkbox,
   Col,
   Form,
   Input,
@@ -28,6 +29,7 @@ import { HttpUtil, IntlUtil, RandomUtil, Wireguard } from '@/utils';
 import { formatInboundLabel } from '@/lib/inbounds/label';
 import { generateMtprotoSecret } from '@/lib/xray/inbound-defaults';
 import { normalizeClientIps, type ClientIpInfo } from '@/lib/clients/ip-log';
+import { whitelistSelection } from '@/lib/clients/whitelist';
 import { ExternalLinksFormSchema, type ExternalLinkRow } from '@/schemas/external-link';
 import ClientExternalLinksFields from './ClientExternalLinksFields';
 import { useDatepicker } from '@/hooks/useDatepicker';
@@ -87,17 +89,25 @@ interface SaveMetaEdit {
   attach: number[];
   detach: number[];
   externalLinks: ExternalLinkInput[];
+  whitelistProfileIds: number[];
 }
 
 interface SaveMetaCreate {
   isEdit: false;
   email: string;
   externalLinks: ExternalLinkInput[];
+  whitelistProfileIds: number[];
 }
 
 interface SaveCreatePayload {
   client: Record<string, unknown>;
   inboundIds: number[];
+}
+
+interface WhitelistProfileOption {
+  id: number;
+  sourceRemark: string;
+  remark: string;
 }
 
 interface ClientFormModalProps {
@@ -106,6 +116,7 @@ interface ClientFormModalProps {
   client: ClientRecord | null;
   inbounds: InboundOption[];
   attachedExternalLinks?: ExternalLink[];
+  attachedWhitelistIds?: number[];
   attachedIds?: number[];
   tunnelAllowedIPs?: Record<number, string>;
   tgBotEnable?: boolean;
@@ -242,6 +253,7 @@ export default function ClientFormModal({
   client,
   inbounds,
   attachedExternalLinks = [],
+  attachedWhitelistIds = [],
   attachedIds = [],
   tunnelAllowedIPs = {},
   tgBotEnable = false,
@@ -277,6 +289,8 @@ export default function ClientFormModal({
 
   const [submitting, setSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState('basic');
+  const [whitelistProfiles, setWhitelistProfiles] = useState<WhitelistProfileOption[]>([]);
+  const [whitelistEnabled, setWhitelistEnabled] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [clientIps, setClientIps] = useState<ClientIpInfo[]>([]);
   const [ipsLoading, setIpsLoading] = useState(false);
@@ -323,10 +337,38 @@ export default function ClientFormModal({
     return ids;
   }, [inbounds]);
 
+  // A sub-dialog left open when the form closed must not come back with the next client.
+  const formSession = open ? (isEdit ? 'edit' : 'add') : null;
+  const [seenFormSession, setSeenFormSession] = useState<typeof formSession>(null);
+  if (formSession !== seenFormSession) {
+    setSeenFormSession(formSession);
+    if (formSession) {
+      setIpsModalOpen(false);
+      setHwidsModalOpen(false);
+    }
+  }
+
   useEffect(() => {
     if (!open) return;
+    let cancelled = false;
+    HttpUtil.get<WhitelistProfileOption[]>('/panel/api/clients/whitelistProfiles', undefined, {
+      silent: true,
+    })
+      .then((msg) => {
+        if (!cancelled && msg?.success && Array.isArray(msg.obj)) setWhitelistProfiles(msg.obj);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    // oxlint-disable-next-line react/set-state-in-effect -- reset transient modal state on open
     setIpsModalOpen(false);
     setHwidsModalOpen(false);
+    setWhitelistEnabled(Array.isArray(attachedWhitelistIds) && attachedWhitelistIds.length > 0);
 
     if (isEdit && client) {
       const et = Number(client.expiryTime) || 0;
@@ -849,6 +891,11 @@ export default function ClientFormModal({
     setSubmitting(true);
     try {
       let msg;
+      const whitelistProfileIds = whitelistSelection(
+        whitelistEnabled,
+        whitelistProfiles,
+        attachedWhitelistIds,
+      );
       if (isEdit && client) {
         const original = new Set(attachedIds || []);
         const next = new Set(values.inboundIds || []);
@@ -860,11 +907,17 @@ export default function ClientFormModal({
           attach: toAttach,
           detach: toDetach,
           externalLinks,
+          whitelistProfileIds,
         });
       } else {
         msg = await save(
           { client: clientPayload, inboundIds: values.inboundIds },
-          { isEdit: false, email: clientPayload.email as string, externalLinks },
+          {
+            isEdit: false,
+            email: clientPayload.email as string,
+            externalLinks,
+            whitelistProfileIds,
+          },
         );
       }
       if (msg?.success) close();
@@ -890,7 +943,7 @@ export default function ClientFormModal({
         onCancel={close}
         afterClose={() => setActiveTab('basic')}
         footer={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div className="client-form-footer">
             {isEdit && resetTraffic && (
               <Popconfirm
                 title={t('pages.inbounds.resetTraffic')}
@@ -901,10 +954,12 @@ export default function ClientFormModal({
                 onConfirm={onResetTraffic}
               >
                 <Button
+                  className="client-form-footer-extra"
                   color="danger"
                   variant="filled"
                   icon={<RetweetOutlined aria-hidden />}
                   loading={resetting}
+                  aria-label={t('pages.inbounds.resetTraffic')}
                 >
                   {t('pages.inbounds.resetTraffic')}
                 </Button>
@@ -912,13 +967,15 @@ export default function ClientFormModal({
             )}
             {isEdit && client?.email && (
               <Button
+                className="client-form-footer-extra"
                 icon={<HistoryOutlined aria-hidden />}
+                aria-label={t('pages.clients.usageHistory')}
                 onClick={() => setUsageHistoryOpen(true)}
               >
                 {t('pages.clients.usageHistory')}
               </Button>
             )}
-            <div style={{ marginInlineStart: 'auto', display: 'flex', gap: 8 }}>
+            <div className="client-form-footer-actions">
               <Button onClick={close}>{t('cancel')}</Button>
               <Button type="primary" loading={submitting} onClick={onSubmit}>
                 {isEdit ? t('save') : t('create')}
@@ -1563,6 +1620,47 @@ export default function ClientFormModal({
                       </Typography.Paragraph>
 
                       <ClientExternalLinksFields clientExpiry={expiryDate} />
+                    </>
+                  ),
+                },
+                {
+                  key: 'whitelist',
+                  label: t('pages.clients.tabWhitelist'),
+                  children: (
+                    <>
+                      <Typography.Paragraph type="secondary" style={{ marginTop: 4 }}>
+                        {t('pages.clients.whitelistHint')}
+                      </Typography.Paragraph>
+                      {whitelistProfiles.length === 0 ? (
+                        <Typography.Text type="secondary">
+                          {t('pages.clients.noWhitelistProfiles')}
+                        </Typography.Text>
+                      ) : (
+                        <>
+                          <Checkbox
+                            checked={whitelistEnabled}
+                            onChange={(event) => setWhitelistEnabled(event.target.checked)}
+                          >
+                            {t('pages.clients.whitelistAll')}
+                          </Checkbox>
+                          <Space
+                            direction="vertical"
+                            size={6}
+                            style={{ display: 'flex', marginTop: 12 }}
+                          >
+                            {whitelistProfiles.map((profile) => (
+                              <Tag
+                                key={profile.id}
+                                color={whitelistEnabled ? 'green' : 'default'}
+                                style={{ marginInlineEnd: 0 }}
+                              >
+                                {whitelistEnabled ? '✓' : '—'} {profile.sourceRemark} ·{' '}
+                                {profile.remark}
+                              </Tag>
+                            ))}
+                          </Space>
+                        </>
+                      )}
                     </>
                   ),
                 },

@@ -79,7 +79,7 @@ func TestLinkLabel(t *testing.T) {
 		{"no fragment falls back to protocol", "trojan://pass@host:443", 2, "3. TROJAN"},
 		{"empty fragment falls back", "vmess://payload#", 3, "4. VMESS"},
 		{"blank fragment falls back", "ss://payload#%20", 4, "5. SS"},
-		{"not a url at all", "garbage", 5, "Link 6"},
+		{"not a url at all", "garbage", 5, "Ссылка 6"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

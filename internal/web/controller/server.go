@@ -9,10 +9,10 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/config"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/netsafe"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/entity"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/global"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service/panel"
@@ -210,11 +210,61 @@ func (a *ServerController) getXrayVersion(c *gin.Context) {
 
 // getPanelUpdateInfo retrieves the current and latest panel version.
 func (a *ServerController) getPanelUpdateInfo(c *gin.Context) {
-	info, err := a.panelService.GetUpdateInfo()
-	if err != nil {
-		logger.Debug("panel update check failed:", err)
-		c.JSON(http.StatusOK, entity.Msg{Success: false})
-		return
+	c.Header("Cache-Control", "no-store")
+	info := &panel.PanelUpdateInfo{
+		Channel:        "stable",
+		CurrentVersion: config.GetBaseVersion(),
+		LatestVersion:  config.GetBaseVersion(),
+	}
+	type officialResult struct {
+		info *panel.PanelUpdateInfo
+		err  error
+	}
+	deadline := time.Now().Add(6 * time.Second)
+	branch := c.Query("branch")
+	type repoResult struct {
+		info *panel.RepoUpdateInfo
+		err  error
+	}
+	repoCh := make(chan repoResult, 1)
+	go func() {
+		got, err := a.panelService.GetRepoUpdateInfo(branch)
+		repoCh <- repoResult{info: got, err: err}
+	}()
+	officialCh := make(chan officialResult, 1)
+	go func() {
+		got, err := a.panelService.GetUpdateInfo()
+		officialCh <- officialResult{info: got, err: err}
+	}()
+	select {
+	case result := <-officialCh:
+		if result.err != nil {
+			logger.Debug("panel update check failed:", result.err)
+		} else if result.info != nil {
+			info = result.info
+		}
+	case <-time.After(2 * time.Second):
+		logger.Warning("panel update check timed out; returning cached/local version")
+	}
+
+	repoWait := time.Until(deadline)
+	if repoWait < 0 {
+		repoWait = 0
+	}
+	select {
+	case result := <-repoCh:
+		if result.err != nil {
+			logger.Warning("repo update info failed:", result.err)
+			info.RepoError = result.err.Error()
+		} else {
+			info.Repo = result.info
+			for _, warning := range result.info.Warnings {
+				logger.Warning("repo update warning:", warning)
+			}
+		}
+	case <-time.After(repoWait):
+		logger.Warning("repo update info timed out; check the panel outbound/network")
+		info.RepoError = "update repository request timed out; check the panel outbound and network access"
 	}
 	jsonObj(c, info, nil)
 }
@@ -234,9 +284,14 @@ func (a *ServerController) updatePanel(c *gin.Context) {
 	devParam := c.PostForm("dev")
 	var runID int64
 	var err error
-	if devParam == "" {
+	switch {
+	case c.PostForm("action") == "rollback":
+		runID, err = a.panelService.StartRepoRollback()
+	case c.PostForm("branch") != "" || c.PostForm("commit") != "":
+		runID, err = a.panelService.StartRepoUpdate(c.PostForm("branch"), c.PostForm("commit"))
+	case devParam == "":
 		runID, err = a.panelService.StartUpdate()
-	} else {
+	default:
 		dev, perr := strconv.ParseBool(devParam)
 		if perr != nil {
 			jsonMsg(c, "invalid data", perr)
@@ -255,6 +310,7 @@ func (a *ServerController) updatePanel(c *gin.Context) {
 // self-update (see updatePanel). Compare the returned runId against the one
 // updatePanel returned to tell this run's result apart from a stale one.
 func (a *ServerController) getUpdateStatus(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
 	jsonObj(c, a.panelService.GetUpdateStatus(), nil)
 }
 
