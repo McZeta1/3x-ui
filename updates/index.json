@@ -3,6 +3,16 @@
   "branch": "feat/v2-3.12.0",
   "builds": [
     {
+      "commit": "fdaac32de11ee6ee53bd05d65e7c077cf1f1323f",
+      "sourceCommit": "0cf391f8709e94cbe4b7a798583db084e921de10",
+      "version": "3.12.0",
+      "message": "fix(panel): bound the update-dialog channel retry",
+      "builtAt": "2026-12-13T20:47:46Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "a5812d1e69f7df1f0b8390c8722ce0e266482c304b0877efee77b7a412c7b0ab",
+      "size": 28986614
+    },
+    {
       "commit": "1177b1cf6bd1096896caa3b146782ade63be8a98",
       "sourceCommit": "f1ca66a6ad909df5716b4d094ff7bbbe93baf44c",
       "version": "3.12.0",
@@ -191,16 +201,6 @@
       "archive": "updates/x-ui-linux-amd64.gz",
       "sha256": "53c81fd5e326067f7028e0cf4d551eca2e6de37e06a0c163959deb96605a8256",
       "size": 28985943
-    },
-    {
-      "commit": "6bd6c79df5de7a84669b648b8d7fd322e1278129",
-      "sourceCommit": "b1b503a0357258914181ede4a84192a87a4279cc",
-      "version": "3.12.0",
-      "message": "fix(panel): interpolate update dialog placeholders",
-      "builtAt": "2026-12-06T16:51:36Z",
-      "archive": "updates/x-ui-linux-amd64.gz",
-      "sha256": "a81d8d1f237d9b1179321446d3821c15758d82b09867d39f67176bca601ea23e",
-      "size": 28986840
     }
   ]
 }
