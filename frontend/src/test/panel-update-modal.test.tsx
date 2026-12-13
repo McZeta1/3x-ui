@@ -40,7 +40,7 @@ const repo = {
 };
 
 describe('panel update modal', () => {
-  it('explains a backend that has no update channel', () => {
+  it('explains a backend that has no update channel', async () => {
     renderWithProviders(
       <PanelUpdateModal
         open
@@ -54,8 +54,39 @@ describe('panel update modal', () => {
       />,
     );
     expect(
-      screen.getByText(/frontend and backend appear to be from different builds/),
+      await screen.findByText(/frontend and backend appear to be from different builds/),
     ).toBeTruthy();
+  });
+
+  it('retries the update channel when the initial page load had none', async () => {
+    const getSpy = vi.mocked(HttpUtil.get);
+    const originalGet = getSpy.getMockImplementation();
+    getSpy.mockResolvedValueOnce(
+      new Msg(true, '', {
+        currentVersion: '3.12.0',
+        latestVersion: '3.12.0',
+        updateAvailable: true,
+        repo,
+      }),
+    );
+    try {
+      renderWithProviders(
+        <PanelUpdateModal
+          open
+          info={{
+            currentVersion: '3.12.0',
+            latestVersion: '3.12.0',
+            updateAvailable: false,
+          }}
+          onClose={vi.fn()}
+          onBusy={vi.fn()}
+        />,
+      );
+      expect(await screen.findByText('2222222')).toBeTruthy();
+      expect(getSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      if (originalGet) getSpy.mockImplementation(originalGet);
+    }
   });
 
   it('selects the installed build by default', () => {

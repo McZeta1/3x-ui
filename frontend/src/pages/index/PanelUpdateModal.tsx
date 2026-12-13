@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Button, Empty, Modal, Radio, Select, Space, Tag, Tooltip } from 'antd';
+import { Alert, Button, Empty, Modal, Radio, Select, Space, Spin, Tag, Tooltip } from 'antd';
 import { CloudDownloadOutlined, RollbackOutlined } from '@ant-design/icons';
 
 import { HttpUtil, PromiseUtil } from '@/utils';
@@ -91,6 +91,29 @@ export default function PanelUpdateModal({ open, info, onClose, onBusy }: PanelU
   const [repo, setRepo] = useState<RepoUpdateInfo | undefined>(info.repo);
   const [loading, setLoading] = useState(false);
   const [selectedCommit, setSelectedCommit] = useState(() => defaultSelectedCommit(info.repo));
+
+  useEffect(() => {
+    if (!open || info.repo) return;
+    let cancelled = false;
+    // oxlint-disable-next-line react/set-state-in-effect -- loading covers the open refresh
+    setLoading(true);
+    void HttpUtil.get<PanelUpdateInfo>(
+      `/panel/api/server/getPanelUpdateInfo?_=${Date.now()}`,
+      undefined,
+      { silent: true },
+    )
+      .then((msg) => {
+        if (cancelled || !msg?.success || !msg.obj?.repo) return;
+        setRepo(msg.obj.repo);
+        setSelectedCommit(defaultSelectedCommit(msg.obj.repo));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, info.repo]);
 
   const builds = repo?.builds ?? EMPTY_BUILDS;
   const branches = repo?.branches ?? EMPTY_BRANCHES;
@@ -286,13 +309,19 @@ export default function PanelUpdateModal({ open, info, onClose, onBusy }: PanelU
         ))}
 
         {!repo ? (
-          <Alert
-            type="warning"
-            showIcon
-            title={t(
-              info.repoError ? 'pages.index.repoUnavailable' : 'pages.index.repoUnsupported',
-            )}
-          />
+          loading ? (
+            <div style={{ display: 'flex', justifyContent: 'center', padding: 24 }}>
+              <Spin />
+            </div>
+          ) : (
+            <Alert
+              type="warning"
+              showIcon
+              title={t(
+                info.repoError ? 'pages.index.repoUnavailable' : 'pages.index.repoUnsupported',
+              )}
+            />
+          )
         ) : (
           <>
             <div className="version-list">
