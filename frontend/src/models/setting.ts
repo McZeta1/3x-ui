@@ -184,7 +184,7 @@ export class AllSetting {
   ldapDefaultTotalGB = 0;
   ldapDefaultExpiryDays = 0;
   ldapDefaultLimitIP = 0;
-  tgEnabledEvents = 'login.attempt,cpu.high';
+  tgEnabledEvents = 'cpu.high';
   smtpEnable = false;
   smtpHost = '';
   smtpPort = 587;

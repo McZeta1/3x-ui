@@ -13,7 +13,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'Grid of event-group cards (outbound, Xray, node, system, security) that pick which panel events the Telegram bot reports, with per-group select-all and CPU/RAM threshold inputs. Used on the settings page Telegram tab to edit `tgEnabledEvents`.',
+          'Grid of event-group cards (outbound, Xray, node, system) that pick which panel events the Telegram bot reports, with per-group select-all and CPU/RAM threshold inputs. Used on the settings page Telegram tab to edit `tgEnabledEvents`.',
       },
     },
   },
@@ -61,7 +61,7 @@ export const TypicalMonitoring: Story = {
         new AllSetting({
           tgBotEnable: true,
           tgBotChatId: '123456789',
-          tgEnabledEvents: 'xray.crash,node.down,cpu.high,memory.high,login.attempt',
+          tgEnabledEvents: 'xray.crash,node.down,cpu.high,memory.high',
           tgCpu: 85,
           tgMemory: 90,
         })
@@ -78,7 +78,7 @@ export const EverythingEnabled: Story = {
         new AllSetting({
           tgBotEnable: true,
           tgEnabledEvents:
-            'outbound.down,outbound.up,xray.crash,node.down,node.up,cpu.high,memory.high,login.attempt',
+            'outbound.down,outbound.up,xray.crash,node.down,node.up,cpu.high,memory.high',
           tgCpu: 70,
           tgMemory: 75,
         })

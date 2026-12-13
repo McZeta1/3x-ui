@@ -4,7 +4,6 @@ import {
   ThunderboltOutlined,
   DesktopOutlined,
   DashboardOutlined,
-  SafetyOutlined,
 } from '@ant-design/icons';
 import type { AllSetting } from '@/models/setting';
 import { NotificationLayout } from './NotificationLayout';
@@ -102,11 +101,6 @@ const GROUPS: NotificationGroupConfig[] = [
         ),
       },
     ],
-  },
-  {
-    icon: <SafetyOutlined aria-hidden />,
-    title: 'eventGroupSecurity',
-    events: [{ key: 'login.attempt', label: 'eventLoginAttempt', settingKey: '' }],
   },
 ];
 
