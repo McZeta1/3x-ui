@@ -3,6 +3,16 @@
   "branch": "feat/v2-3.12.0",
   "builds": [
     {
+      "commit": "1177b1cf6bd1096896caa3b146782ade63be8a98",
+      "sourceCommit": "f1ca66a6ad909df5716b4d094ff7bbbe93baf44c",
+      "version": "3.12.0",
+      "message": "fix(panel): retry update info when the update dialog opens",
+      "builtAt": "2026-12-13T20:39:11Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "e1ef131b58a4f2621b837645d43b0f422f7f03ed11542522dae2f316db60ffaa",
+      "size": 28986225
+    },
+    {
       "commit": "24ddfaa306a8d318050041b5036583ccfb30989f",
       "sourceCommit": "62209b190867aabefb88c17b824e69a43ed8bf59",
       "version": "3.12.0",
@@ -191,16 +201,6 @@
       "archive": "updates/x-ui-linux-amd64.gz",
       "sha256": "a81d8d1f237d9b1179321446d3821c15758d82b09867d39f67176bca601ea23e",
       "size": 28986840
-    },
-    {
-      "commit": "7a757bed0e82dc57dc7f77a185371dff079b7e4e",
-      "sourceCommit": "366639afa47cfd175771d8c86af49322650b1537",
-      "version": "3.12.0",
-      "message": "feat(panel): re-exec the updated binary in place",
-      "builtAt": "2026-12-06T16:49:17Z",
-      "archive": "updates/x-ui-linux-amd64.gz",
-      "sha256": "246152557f9d64e84185f7bedff3e70925d95fe323dbbeceeef373c13dc403af",
-      "size": 28986441
     }
   ]
 }
