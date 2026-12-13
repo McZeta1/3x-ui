@@ -97,19 +97,23 @@ export default function PanelUpdateModal({ open, info, onClose, onBusy }: PanelU
     let cancelled = false;
     // oxlint-disable-next-line react/set-state-in-effect -- loading covers the open refresh
     setLoading(true);
-    void HttpUtil.get<PanelUpdateInfo>(
-      `/panel/api/server/getPanelUpdateInfo?_=${Date.now()}`,
-      undefined,
-      { silent: true, timeout: 8000 },
-    )
-      .then((msg) => {
+    void (async () => {
+      try {
+        const msg = await Promise.race([
+          HttpUtil.get<PanelUpdateInfo>(
+            `/panel/api/server/getPanelUpdateInfo?_=${Date.now()}`,
+            undefined,
+            { silent: true, timeout: 8000 },
+          ),
+          PromiseUtil.sleep(8500).then(() => null),
+        ]);
         if (cancelled || !msg?.success || !msg.obj?.repo) return;
         setRepo(msg.obj.repo);
         setSelectedCommit(defaultSelectedCommit(msg.obj.repo));
-      })
-      .finally(() => {
+      } finally {
         if (!cancelled) setLoading(false);
-      });
+      }
+    })();
     return () => {
       cancelled = true;
     };
@@ -274,11 +278,14 @@ export default function PanelUpdateModal({ open, info, onClose, onBusy }: PanelU
   async function changeBranch(branch: string) {
     setLoading(true);
     try {
-      const msg = await HttpUtil.get<PanelUpdateInfo>(
-        `/panel/api/server/getPanelUpdateInfo?branch=${encodeURIComponent(branch)}&_=${Date.now()}`,
-        undefined,
-        { silent: true, timeout: 8000 },
-      );
+      const msg = await Promise.race([
+        HttpUtil.get<PanelUpdateInfo>(
+          `/panel/api/server/getPanelUpdateInfo?branch=${encodeURIComponent(branch)}&_=${Date.now()}`,
+          undefined,
+          { silent: true, timeout: 8000 },
+        ),
+        PromiseUtil.sleep(8500).then(() => null),
+      ]);
       if (msg?.success && msg.obj?.repo) {
         setRepo(msg.obj.repo);
         setSelectedCommit(defaultSelectedCommit(msg.obj.repo));
