@@ -100,7 +100,7 @@ export default function PanelUpdateModal({ open, info, onClose, onBusy }: PanelU
     void HttpUtil.get<PanelUpdateInfo>(
       `/panel/api/server/getPanelUpdateInfo?_=${Date.now()}`,
       undefined,
-      { silent: true },
+      { silent: true, timeout: 8000 },
     )
       .then((msg) => {
         if (cancelled || !msg?.success || !msg.obj?.repo) return;
@@ -276,6 +276,8 @@ export default function PanelUpdateModal({ open, info, onClose, onBusy }: PanelU
     try {
       const msg = await HttpUtil.get<PanelUpdateInfo>(
         `/panel/api/server/getPanelUpdateInfo?branch=${encodeURIComponent(branch)}&_=${Date.now()}`,
+        undefined,
+        { silent: true, timeout: 8000 },
       );
       if (msg?.success && msg.obj?.repo) {
         setRepo(msg.obj.repo);
