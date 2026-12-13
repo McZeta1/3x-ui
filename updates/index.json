@@ -3,6 +3,16 @@
   "branch": "feat/v2-3.12.0",
   "builds": [
     {
+      "commit": "eab64adf4f4b3427bb3ac316b996ffc9934dfd4f",
+      "sourceCommit": "d171d13ca2387ee5fdd558e67940f6894be61a5e",
+      "version": "3.12.0",
+      "message": "feat(tgbot): stop Telegram alerts for panel logins",
+      "builtAt": "2026-12-13T15:05:13Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "0ded63acf78030516cee6f1b166dcbf282b93d4d9d8dfc5199880dc3395f5d20",
+      "size": 28985841
+    },
+    {
       "commit": "62fb3eced02023f50be50f1d809413406e42b2e0",
       "sourceCommit": "b62d250ec258f17bdd633f7fd4b6015420624421",
       "version": "3.12.0",
@@ -191,16 +201,6 @@
       "archive": "updates/x-ui-linux-amd64.gz",
       "sha256": "a02472d6981d40fd446aab881b77951a5e4732d9411d775febe214438b119123",
       "size": 28980026
-    },
-    {
-      "commit": "0e81d0918dea24e99780aacbfd7b9a65a0f0f785",
-      "sourceCommit": "873f02480265dda670196ebf656a9b027cdedef5",
-      "version": "3.12.0",
-      "message": "feat(panel): track fork branches and installed builds",
-      "builtAt": "2026-12-06T16:44:20Z",
-      "archive": "updates/x-ui-linux-amd64.gz",
-      "sha256": "64638f56fa4ecb9a70b8b39b425e4053638f114cf29e661573429ad2d3526861",
-      "size": 28979858
     }
   ]
 }
