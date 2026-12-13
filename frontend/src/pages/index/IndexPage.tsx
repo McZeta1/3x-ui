@@ -96,11 +96,16 @@ export default function IndexPage() {
         }
       },
     );
-    HttpUtil.get<PanelUpdateInfo>(`/panel/api/server/getPanelUpdateInfo?_=${Date.now()}`).then(
-      (msg) => {
-        if (msg?.success && msg.obj) setPanelUpdateInfo(msg.obj);
+    HttpUtil.get<PanelUpdateInfo>(
+      `/panel/api/server/getPanelUpdateInfo?_=${Date.now()}`,
+      undefined,
+      {
+        silent: true,
+        timeout: 8000,
       },
-    );
+    ).then((msg) => {
+      if (msg?.success && msg.obj) setPanelUpdateInfo(msg.obj);
+    });
   }, []);
 
   const displayVersion = useMemo(
