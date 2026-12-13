@@ -3,6 +3,16 @@
   "branch": "feat/v2-3.12.0",
   "builds": [
     {
+      "commit": "24ddfaa306a8d318050041b5036583ccfb30989f",
+      "sourceCommit": "62209b190867aabefb88c17b824e69a43ed8bf59",
+      "version": "3.12.0",
+      "message": "Revert \"feat(tgbot): stop Telegram alerts for panel logins\"",
+      "builtAt": "2026-12-13T15:12:45Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "7a3c15a825de9d05749808e45478fd7ed878debd8bee1c4c10424dc168bec621",
+      "size": 28987640
+    },
+    {
       "commit": "eab64adf4f4b3427bb3ac316b996ffc9934dfd4f",
       "sourceCommit": "d171d13ca2387ee5fdd558e67940f6894be61a5e",
       "version": "3.12.0",
@@ -191,16 +201,6 @@
       "archive": "updates/x-ui-linux-amd64.gz",
       "sha256": "246152557f9d64e84185f7bedff3e70925d95fe323dbbeceeef373c13dc403af",
       "size": 28986441
-    },
-    {
-      "commit": "a49377aa886a612a70969e0d7b62b34b708b9d2f",
-      "sourceCommit": "6a1172beb1d7bee1a28fa975bde74efae74e2db9",
-      "version": "3.12.0",
-      "message": "fix(panel): make update backups consistent and visible",
-      "builtAt": "2026-12-06T16:46:31Z",
-      "archive": "updates/x-ui-linux-amd64.gz",
-      "sha256": "a02472d6981d40fd446aab881b77951a5e4732d9411d775febe214438b119123",
-      "size": 28980026
     }
   ]
 }
