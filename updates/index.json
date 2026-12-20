@@ -3,6 +3,16 @@
   "branch": "test",
   "builds": [
     {
+      "commit": "bbc34129d3b2b1550a7936c6577079f59a4d6021",
+      "sourceCommit": "82693173b6829769e8df75ebfc6504671c3fba74",
+      "version": "3.12.0",
+      "message": "chore(panel): publish only to the test update channel",
+      "builtAt": "2026-12-20T22:15:54Z",
+      "archive": "updates/x-ui-linux-amd64.gz",
+      "sha256": "203b304c6a420819727556945a9707f894804ad7ec7d1aa5b8e96e8030857c82",
+      "size": 28990802
+    },
+    {
       "commit": "1dd385977187427acf5609243676504283c5543f",
       "sourceCommit": "c4172e7705b33a6f5f351916889d53ae639b9e74",
       "version": "3.12.0",
@@ -191,16 +201,6 @@
       "archive": "updates/x-ui-linux-amd64.gz",
       "sha256": "d54f9f67463a1272b8e75cbf3ab792bd02d1864d861aeb0bd2fcb8e606182998",
       "size": 28956129
-    },
-    {
-      "commit": "3e5c64c923e641d9d8f6e756f5638c4ff01dded3",
-      "sourceCommit": "0de004da1e6baa54fd287b8d23e3a47407c15179",
-      "version": "3.12.0",
-      "message": "feat(panel): keep only database files in update backups",
-      "builtAt": "2026-12-07T20:21:31Z",
-      "archive": "updates/x-ui-linux-amd64.gz",
-      "sha256": "45e8f8d1a365a27718b34508092861dd923bc0899b1034ad6f5ad6dc1530fab0",
-      "size": 28956139
     }
   ]
 }
