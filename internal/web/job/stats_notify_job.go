@@ -15,8 +15,9 @@ const (
 
 // StatsNotifyJob sends periodic statistics reports via Telegram bot.
 type StatsNotifyJob struct {
-	xrayService  service.XrayService
-	tgbotService tgbot.Tgbot
+	xrayService    service.XrayService
+	tgbotService   tgbot.Tgbot
+	settingService service.SettingService
 }
 
 // NewStatsNotifyJob creates a new statistics notification job instance.
@@ -26,8 +27,16 @@ func NewStatsNotifyJob() *StatsNotifyJob {
 
 // Run sends a statistics report via Telegram bot if Xray is running.
 func (j *StatsNotifyJob) Run() {
+	if !j.reportEnabled() {
+		return
+	}
 	if !j.xrayService.IsXrayRunning() {
 		return
 	}
 	j.tgbotService.SendReport()
+}
+
+func (j *StatsNotifyJob) reportEnabled() bool {
+	enabled, err := j.settingService.GetTgReportEnable()
+	return err != nil || enabled
 }

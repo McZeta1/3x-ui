@@ -54,6 +54,7 @@ export const AllSettingFieldsSchema = z
     tgBotProxy: z.string().optional(),
     tgBotAPIServer: z.string().optional(),
     tgBotChatId: z.string().optional(),
+    tgReportEnable: z.boolean().optional(),
     inboundHealthEnable: z.boolean().optional(),
     inboundHealthInterval: z.number().int().min(1).max(1440).optional(),
     inboundHealthThreshold: z.number().int().min(1).max(100).optional(),

@@ -109,6 +109,7 @@ var defaultValueMap = map[string]string{
 	"tgBotAPIServer":              "",
 	"tgBotChatId":                 "",
 	"tgRunTime":                   "@daily",
+	"tgReportEnable":              "true",
 	"tgBotBackup":                 "false",
 	"tgCpu":                       "80",
 	"tgMemory":                    "80",
@@ -706,6 +707,15 @@ func (s *SettingService) SetTgbotEnabled(value bool) error {
 
 func (s *SettingService) GetTgbotRuntime() (string, error) {
 	return s.getString("tgRunTime")
+}
+
+// GetTgReportEnable reports whether the scheduled Telegram report is enabled.
+func (s *SettingService) GetTgReportEnable() (bool, error) {
+	return s.getBool("tgReportEnable")
+}
+
+func (s *SettingService) SetTgReportEnable(value bool) error {
+	return s.setBool("tgReportEnable", value)
 }
 
 func (s *SettingService) SetTgbotRuntime(time string) error {

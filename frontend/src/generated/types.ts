@@ -192,6 +192,7 @@ export interface AllSetting {
   tgEnabledEvents: string;
   tgLang: string;
   tgMemory: number;
+  tgReportEnable: boolean;
   tgRunTime: string;
   timeLocation: string;
   trafficDiff: number;
@@ -413,6 +414,7 @@ export interface AllSettingView {
   tgEnabledEvents: string;
   tgLang: string;
   tgMemory: number;
+  tgReportEnable: boolean;
   tgRunTime: string;
   timeLocation: string;
   trafficDiff: number;

@@ -45,6 +45,7 @@ export class AllSetting {
   tgBotAPIServer = '';
   tgBotChatId = '';
   tgRunTime = '@daily';
+  tgReportEnable = true;
   tgBotBackup = false;
   tgCpu = 80;
   tgMemory = 80;

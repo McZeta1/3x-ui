@@ -613,6 +613,9 @@ export const SCHEMAS: Record<string, unknown> = {
         "minimum": 0,
         "type": "integer"
       },
+      "tgReportEnable": {
+        "type": "boolean"
+      },
       "tgRunTime": {
         "type": "string"
       },
@@ -877,6 +880,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "tgEnabledEvents",
       "tgLang",
       "tgMemory",
+      "tgReportEnable",
       "tgRunTime",
       "timeLocation",
       "trafficDiff",
@@ -1546,6 +1550,9 @@ export const SCHEMAS: Record<string, unknown> = {
         "minimum": 0,
         "type": "integer"
       },
+      "tgReportEnable": {
+        "type": "boolean"
+      },
       "tgRunTime": {
         "type": "string"
       },
@@ -1820,6 +1827,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "tgEnabledEvents",
       "tgLang",
       "tgMemory",
+      "tgReportEnable",
       "tgRunTime",
       "timeLocation",
       "trafficDiff",

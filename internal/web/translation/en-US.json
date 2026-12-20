@@ -2182,7 +2182,9 @@
       "inboundHealthInterval": "Check interval (minutes)",
       "inboundHealthIntervalDesc": "Default: 5 minutes.",
       "inboundHealthThreshold": "Availability threshold (%)",
-      "inboundHealthThresholdDesc": "Alert when fewer than this percentage of inbounds are reachable. Default: 50%."
+      "inboundHealthThresholdDesc": "Alert when fewer than this percentage of inbounds are reachable. Default: 50%.",
+      "tgReportEnable": "Periodic reports",
+      "tgReportEnableDesc": "Send scheduled panel status reports. When off, only the event notifications below are sent."
     },
     "xray": {
       "save": "Save",
