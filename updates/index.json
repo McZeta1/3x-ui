@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "branch": "feat/v2-3.12.0",
+  "branch": "test",
   "builds": [
     {
       "commit": "1dd385977187427acf5609243676504283c5543f",

@@ -13,6 +13,10 @@ if [[ -z "$branch" ]]; then
   echo "not on a branch" >&2
   exit 1
 fi
+if [[ "$branch" != "test" ]]; then
+  echo "panel builds may only be published from the test branch (current: $branch)" >&2
+  exit 1
+fi
 
 source_commit="$(git rev-parse HEAD)"
 version="$(tr -d '[:space:]' < internal/config/version)"

@@ -64,3 +64,8 @@ The updater records `pending` before the download and `failed` if installation
 aborts, so the modal can follow a run even when the POST response is lost while
 the panel re-execs. The restart script waits briefly before re-exec, and the
 modal falls back to polling the run id and reloading on success.
+
+## Publication branch
+
+Only the `test` branch is published. The publish script refuses any other
+branch so update-channel builds cannot accidentally land on a feature branch.
