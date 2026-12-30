@@ -5,6 +5,7 @@ on:
   # Keep this workflow only for an explicit emergency rebuild.
   workflow_dispatch:
 
+
 jobs:
   build:
     permissions:
@@ -72,11 +73,15 @@ jobs:
           cp x-ui.service.arch x-ui/
           cp x-ui.service.rhel x-ui/
           cp x-ui.sh x-ui/
+          mkdir -p x-ui/deploy/postgres-maintenance x-ui/scripts
+          cp deploy/postgres-maintenance/3x-ui-pg-maintenance.service x-ui/deploy/postgres-maintenance/
+          cp deploy/postgres-maintenance/3x-ui-pg-maintenance.timer x-ui/deploy/postgres-maintenance/
+          cp scripts/install-postgres-maintenance.sh x-ui/scripts/
           mv x-ui/xui-release x-ui/x-ui
           mkdir x-ui/bin
           cd x-ui/bin
 
-          Xray_URL="https://github.com/XTLS/Xray-core/releases/download/v26.11.9/"
+          Xray_URL="https://github.com/XTLS/Xray-core/releases/download/v26.12.22/"
           fetch ${Xray_URL}Xray-linux-64.zip
           unzip Xray-linux-64.zip
           rm -f Xray-linux-64.zip

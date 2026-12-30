@@ -225,11 +225,22 @@ export default function TelegramTab({ allSetting, updateSetting }: TelegramTabPr
             <>
               <SettingListItem
                 paddings="small"
+                title={t('pages.settings.tgReportEnable')}
+                description={t('pages.settings.tgReportEnableDesc')}
+              >
+                <Switch
+                  checked={allSetting.tgReportEnable}
+                  onChange={(v) => updateSetting({ tgReportEnable: v })}
+                />
+              </SettingListItem>
+              <SettingListItem
+                paddings="small"
                 title={t('pages.settings.telegramNotifyTime')}
                 description={t('pages.settings.telegramNotifyTimeDesc')}
               >
                 <NotifyTimeField
                   value={allSetting.tgRunTime}
+                  disabled={!allSetting.tgReportEnable}
                   onChange={(v) => updateSetting({ tgRunTime: v })}
                 />
               </SettingListItem>
@@ -239,7 +250,8 @@ export default function TelegramTab({ allSetting, updateSetting }: TelegramTabPr
                 description={t('pages.settings.tgNotifyBackupDesc')}
               >
                 <Switch
-                  checked={allSetting.tgBotBackup}
+                  checked={allSetting.tgReportEnable && allSetting.tgBotBackup}
+                  disabled={!allSetting.tgReportEnable}
                   onChange={(v) => updateSetting({ tgBotBackup: v })}
                 />
               </SettingListItem>

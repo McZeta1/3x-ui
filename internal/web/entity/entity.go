@@ -55,8 +55,10 @@ type AllSetting struct {
 	SubShowIdentityOnAllLinks  bool   `json:"subShowIdentityOnAllLinks" form:"subShowIdentityOnAllLinks"`
 	SubInfoNodeEnable          bool   `json:"subInfoNodeEnable" form:"subInfoNodeEnable"`
 	SubHwidRejectWithConfig    bool   `json:"subHwidRejectWithConfig" form:"subHwidRejectWithConfig"`
+	SubHwidManualImportOnPage  bool   `json:"subHwidManualImportOnPage" form:"subHwidManualImportOnPage"`
 	McpEnable                  bool   `json:"mcpEnable" form:"mcpEnable"`
 	SubHostSortMode            string `json:"subHostSortMode" form:"subHostSortMode" example:"inbound-first"`
+	InboundListOrder           string `json:"inboundListOrder" form:"inboundListOrder" example:"id"`
 	SubCalendarExpireInclusive bool   `json:"subCalendarExpireInclusive" form:"subCalendarExpireInclusive"`
 	SubExpiredTemplate         string `json:"subExpiredTemplate" form:"subExpiredTemplate"`
 	SubTrafficDepletedTemplate string `json:"subTrafficDepletedTemplate" form:"subTrafficDepletedTemplate"`
@@ -70,6 +72,7 @@ type AllSetting struct {
 	TgBotAPIServer  string `json:"tgBotAPIServer" form:"tgBotAPIServer"`
 	TgBotChatId     string `json:"tgBotChatId" form:"tgBotChatId"`
 	TgRunTime       string `json:"tgRunTime" form:"tgRunTime"`
+	TgReportEnable  bool   `json:"tgReportEnable" form:"tgReportEnable"`
 	TgBotBackup     bool   `json:"tgBotBackup" form:"tgBotBackup"`
 	TgCpu           int    `json:"tgCpu" form:"tgCpu" validate:"gte=0,lte=100"`
 	TgMemory        int    `json:"tgMemory" form:"tgMemory" validate:"gte=0,lte=100"`
@@ -114,6 +117,13 @@ type AllSetting struct {
 	OutboundDownThreshold int `json:"outboundDownThreshold" form:"outboundDownThreshold" validate:"gte=1,lte=100"`
 	NodeDownThreshold     int `json:"nodeDownThreshold" form:"nodeDownThreshold" validate:"gte=1,lte=100"`
 
+	// A client is reported for using more than this many MB within this many minutes; 0 turns it off.
+	ClientTrafficAlertMB      int `json:"clientTrafficAlertMB" form:"clientTrafficAlertMB" validate:"gte=0,lte=104857600"`
+	ClientTrafficAlertMinutes int `json:"clientTrafficAlertMinutes" form:"clientTrafficAlertMinutes" validate:"gte=0,lte=1440"`
+
+	PostgresAutoMaintenanceEnabled *bool   `json:"postgresAutoMaintenanceEnabled,omitempty" form:"postgresAutoMaintenanceEnabled"`
+	PostgresAutoMaintenanceTime    *string `json:"postgresAutoMaintenanceTime,omitempty" form:"postgresAutoMaintenanceTime"`
+
 	TimeLocation    string `json:"timeLocation" form:"timeLocation"`
 	TwoFactorEnable bool   `json:"twoFactorEnable" form:"twoFactorEnable"`
 	TwoFactorToken  string `json:"twoFactorToken" form:"twoFactorToken"`
@@ -145,6 +155,9 @@ type AllSetting struct {
 	SubUpdates                  int    `json:"subUpdates" form:"subUpdates" validate:"gte=0,lte=525600"`
 	SubRateLimitEnable          bool   `json:"subRateLimitEnable" form:"subRateLimitEnable"`
 	SubRateLimit                int    `json:"subRateLimit" form:"subRateLimit" validate:"gte=1,lte=1000"`
+	SubLeakAlertEnable          *bool  `json:"subLeakAlertEnable,omitempty" form:"subLeakAlertEnable"`
+	SubLeakAlertMaxIPs          int    `json:"subLeakAlertMaxIPs" form:"subLeakAlertMaxIPs" validate:"omitempty,gte=2,lte=100"`
+	SubLeakAlertWindowHours     int    `json:"subLeakAlertWindowHours" form:"subLeakAlertWindowHours" validate:"omitempty,gte=1,lte=168"`
 	ExternalTrafficInformEnable bool   `json:"externalTrafficInformEnable" form:"externalTrafficInformEnable"`
 	ExternalTrafficInformURI    string `json:"externalTrafficInformURI" form:"externalTrafficInformURI"`
 	TrafficInformInterval       int    `json:"externalTrafficInformInterval" form:"externalTrafficInformInterval" example:"5"`
@@ -162,6 +175,7 @@ type AllSetting struct {
 	SubJsonPath           string `json:"subJsonPath" form:"subJsonPath"`
 	SubJsonURI            string `json:"subJsonURI" form:"subJsonURI"`
 	SubClashEnable        bool   `json:"subClashEnable" form:"subClashEnable"`
+	SubPageEnable         *bool  `json:"subPageEnable,omitempty" form:"subPageEnable"`
 	SubClashPath          string `json:"subClashPath" form:"subClashPath"`
 	SubClashURI           string `json:"subClashURI" form:"subClashURI"`
 	SubClashEnableRouting bool   `json:"subClashEnableRouting" form:"subClashEnableRouting"`
@@ -169,6 +183,7 @@ type AllSetting struct {
 	SubClashRemoteDNS     bool   `json:"subClashRemoteDNS" form:"subClashRemoteDNS"`
 	SubJsonMux            string `json:"subJsonMux" form:"subJsonMux"`
 	SubJsonRules          string `json:"subJsonRules" form:"subJsonRules"`
+	SubJsonDomainStrategy string `json:"subJsonDomainStrategy" form:"subJsonDomainStrategy"`
 	SubJsonRoutingRules   string `json:"subJsonRoutingRules" form:"subJsonRoutingRules"`
 	SubJsonDns            string `json:"subJsonDns" form:"subJsonDns"`
 	SubJsonFinalMask      string `json:"subJsonFinalMask" form:"subJsonFinalMask"`
@@ -196,15 +211,19 @@ type AllSetting struct {
 	SubHappExcludeApns         bool   `json:"subHappExcludeApns" form:"subHappExcludeApns"`
 	SubHappColorProfile        string `json:"subHappColorProfile" form:"subHappColorProfile"`
 	SubHappPingType            string `json:"subHappPingType" form:"subHappPingType"`
+	SubHappProxyPingMode       string `json:"subHappProxyPingMode" form:"subHappProxyPingMode"`
 	SubHappAutoConnect         bool   `json:"subHappAutoConnect" form:"subHappAutoConnect"`
 	SubHappAutoConnectType     string `json:"subHappAutoConnectType" form:"subHappAutoConnectType"`
 	SubHappPerAppMode          string `json:"subHappPerAppMode" form:"subHappPerAppMode"`
 	SubHappPerAppList          string `json:"subHappPerAppList" form:"subHappPerAppList"`
 	SubHappLocalProxyAuth      string `json:"subHappLocalProxyAuth" form:"subHappLocalProxyAuth"`
 
+	// When true, the Incy app-management headers are sent to subscribers whose
+	// User-Agent identifies the Incy app. When false, none of them are sent.
+	SubIncyAppAutoDetect bool `json:"subIncyAppAutoDetect" form:"subIncyAppAutoDetect"`
+
 	// Incy client customization settings (app-management). A "" value omits
 	// the header so the subscriber's own app setting is left alone.
-	SubIncyAppAutoDetect       bool   `json:"subIncyAppAutoDetect" form:"subIncyAppAutoDetect"`
 	SubIncyProfileDescription  string `json:"subIncyProfileDescription" form:"subIncyProfileDescription"`
 	SubIncySortOrder           string `json:"subIncySortOrder" form:"subIncySortOrder"`
 	SubIncySupportEmail        string `json:"subIncySupportEmail" form:"subIncySupportEmail"`
@@ -260,6 +279,8 @@ type AllSetting struct {
 
 type AllSettingView struct {
 	AllSetting
+
+	PostgresAutoMaintenanceStatus string `json:"postgresAutoMaintenanceStatus" example:"disabled"`
 
 	HasTgBotToken       bool `json:"hasTgBotToken"`
 	HasTwoFactorToken   bool `json:"hasTwoFactorToken"`
@@ -321,8 +342,11 @@ func checkIPOrCIDRList(list, message string) error {
 // normalizeDomain stores the domain in the form the Host header is compared in;
 // a scheme, port, path or inner space could never match, so it is refused.
 func normalizeDomain(name, value string) (string, error) {
-	domain := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(value)), ".")
-	if domain == "" || net.ParseIP(domain) != nil {
+	domain := common.NormalizeHostForCompare(value)
+	if domain == "" {
+		return domain, nil
+	}
+	if addr, err := netip.ParseAddr(domain); err == nil && addr.Zone() == "" {
 		return domain, nil
 	}
 	if strings.ContainsAny(domain, ":/@[]?#\\") || strings.IndexFunc(domain, unicode.IsSpace) >= 0 {
@@ -370,6 +394,12 @@ func (s *AllSetting) CheckValid() error {
 
 	if (s.SubPort == s.WebPort) && listenAddressesConflict(s.WebListen, s.SubListen) {
 		return common.NewError("Sub and Web could not use same ip:port, ", s.SubListen, ":", s.SubPort, " & ", s.WebListen, ":", s.WebPort)
+	}
+
+	switch s.SubJsonDomainStrategy {
+	case "", "AsIs", "IPIfNonMatch", "IPOnDemand":
+	default:
+		return common.NewError("subscription JSON domain strategy is not valid:", s.SubJsonDomainStrategy)
 	}
 
 	if s.WebCertFile != "" || s.WebKeyFile != "" {
@@ -425,6 +455,9 @@ func (s *AllSetting) CheckValid() error {
 	}
 	if !strings.HasSuffix(s.SubClashPath, "/") {
 		s.SubClashPath += "/"
+	}
+	if err := s.checkSubPathsRoutable(); err != nil {
+		return err
 	}
 
 	for _, sched := range []struct{ name, spec string }{
@@ -546,4 +579,45 @@ type HostGroup struct {
 	MihomoX25519           bool     `json:"mihomoX25519"`
 	ShuffleHost            bool     `json:"shuffleHost"`
 	RandomCount            int      `json:"randomCount" validate:"omitempty,min=1,max=100"`
+	// Rows are the ids behind Hosts on each inbound, which the host bindings of clients name.
+	Rows []HostRowRef `json:"rows,omitempty"`
+}
+
+// HostRowRef is one address of a host group on one inbound.
+type HostRowRef struct {
+	Id        int    `json:"id" example:"1"`
+	InboundId int    `json:"inboundId" example:"1"`
+	Host      string `json:"host" example:"cdn.example.com:443"`
+}
+
+// checkSubPathsRoutable refuses served subscription paths Gin would panic on at startup:
+// two formats on one path, or a path at or under a static asset catch-all.
+func (s *AllSetting) checkSubPathsRoutable() error {
+	if !s.SubEnable {
+		return nil
+	}
+	served := []struct{ name, path string }{{"subscription path", s.SubPath}}
+	if s.SubJsonEnable {
+		served = append(served, struct{ name, path string }{"subscription JSON path", s.SubJsonPath})
+	}
+	if s.SubClashEnable {
+		served = append(served, struct{ name, path string }{"subscription Clash path", s.SubClashPath})
+	}
+	subAssets := strings.Trim(strings.Trim(s.SubPath, "/")+"/assets", "/") // sub.go mounts assets here too
+	for i, p := range served {
+		trimmed := strings.Trim(p.path, "/")
+		if underPath(trimmed, "assets") || underPath(trimmed, subAssets) {
+			return common.NewErrorf("%s %s is reserved for the subscription page's assets", p.name, p.path)
+		}
+		for _, other := range served[:i] {
+			if strings.Trim(p.path, "/") == strings.Trim(other.path, "/") {
+				return common.NewErrorf("%s and %s are both %s; each subscription format needs its own path", other.name, p.name, p.path)
+			}
+		}
+	}
+	return nil
+}
+
+func underPath(path, mount string) bool {
+	return path == mount || strings.HasPrefix(path, mount+"/")
 }

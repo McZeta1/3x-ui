@@ -61,10 +61,12 @@ export function NotifyTimeField({
   value,
   onChange,
   ariaLabel,
+  disabled = false,
 }: {
   value: string;
   onChange: (v: string) => void;
   ariaLabel?: string;
+  disabled?: boolean;
 }) {
   const { t } = useTranslation();
   const [state, setState] = useState<RunTime>(() => parseRunTime(value));
@@ -103,6 +105,7 @@ export function NotifyTimeField({
         style={{ width: '100%' }}
         value={state.mode}
         options={modeOptions}
+        disabled={disabled}
         onChange={onModeChange}
         aria-label={ariaLabel || t('pages.settings.telegramNotifyTime')}
       />
@@ -113,6 +116,7 @@ export function NotifyTimeField({
             precision={0}
             style={{ width: '50%' }}
             value={state.num}
+            disabled={disabled}
             onChange={onNumber((v) => update({ num: Math.max(1, v) }))}
             aria-label={t('pages.settings.notifyTime.interval')}
           />
@@ -120,6 +124,7 @@ export function NotifyTimeField({
             style={{ width: '50%' }}
             value={state.unit}
             options={unitOptions}
+            disabled={disabled}
             onChange={(unit) => update({ unit })}
             aria-label={t('pages.settings.notifyTime.unit')}
           />
@@ -129,6 +134,7 @@ export function NotifyTimeField({
         <Input
           value={state.custom}
           placeholder="0 30 8 * * *"
+          disabled={disabled}
           onChange={(e) => update({ custom: e.target.value })}
           aria-label={t('pages.settings.notifyTime.custom')}
         />

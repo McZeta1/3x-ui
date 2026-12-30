@@ -31,6 +31,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/amneziawg"
@@ -40,6 +41,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
+	"github.com/mhsanaei/3x-ui/v3/internal/pgmaintenance"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/netsafe"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/sys"
@@ -52,6 +54,7 @@ import (
 	"github.com/shirou/gopsutil/v4/host"
 	"github.com/shirou/gopsutil/v4/load"
 	"github.com/shirou/gopsutil/v4/mem"
+	"gorm.io/gorm"
 )
 
 // ProcessState represents the current state of a system process.
@@ -71,6 +74,7 @@ type Status struct {
 	networkTrafficSample *networkTrafficSample    `json:"-"`
 	ResourceScope        string                   `json:"resourceScope,omitempty"`
 	UnavailableMetrics   []string                 `json:"unavailableMetrics,omitempty"`
+	SampleAgeMillis      *int64                   `json:"sampleAgeMillis,omitempty" example:"125"`
 
 	T           time.Time `json:"-"`
 	Cpu         float64   `json:"cpu"`
@@ -78,8 +82,9 @@ type Status struct {
 	LogicalPro  int       `json:"logicalPro"`
 	CpuSpeedMhz float64   `json:"cpuSpeedMhz"`
 	Mem         struct {
-		Current uint64 `json:"current"`
-		Total   uint64 `json:"total"`
+		Current   uint64  `json:"current"`
+		Total     uint64  `json:"total"`
+		Available *uint64 `json:"available,omitempty"`
 	} `json:"mem"`
 	Swap struct {
 		Current uint64 `json:"current"`
@@ -658,6 +663,51 @@ func (s *ServerService) publicIPs() (ipv4 string, ipv6 string) {
 	return s.cachedIPv4, s.cachedIPv6
 }
 
+var (
+	cpuSpeedProbe   = sys.CPUSpeedMHz
+	cpuSpeedTimeout = 1500 * time.Millisecond
+)
+
+func (s *ServerService) cpuSpeedMHz() float64 {
+	s.mu.Lock()
+	if s.cachedCpuSpeedMhz != 0 {
+		mhz := s.cachedCpuSpeedMhz
+		s.mu.Unlock()
+		return mhz
+	}
+	if time.Since(s.lastCpuInfoAttempt) <= 5*time.Minute {
+		s.mu.Unlock()
+		return 0
+	}
+	s.lastCpuInfoAttempt = time.Now()
+	s.mu.Unlock()
+
+	probe := cpuSpeedProbe
+	result := make(chan float64, 1)
+	go func() {
+		mhz, err := probe()
+		if err != nil {
+			logger.Warning("get cpu speed failed:", err)
+			close(result)
+			return
+		}
+		s.mu.Lock()
+		s.cachedCpuSpeedMhz = mhz
+		s.mu.Unlock()
+		result <- mhz
+	}()
+
+	timer := time.NewTimer(cpuSpeedTimeout)
+	defer timer.Stop()
+	select {
+	case mhz := <-result:
+		return mhz
+	case <-timer.C:
+		logger.Warning("cpu info query timed out; will retry later")
+		return 0
+	}
+}
+
 func (s *ServerService) GetStatus(lastStatus *Status) *Status {
 	now := time.Now()
 	status := &Status{
@@ -675,6 +725,7 @@ func (s *ServerService) GetStatus(lastStatus *Status) *Status {
 		util, err := s.sampleCPUUtilization()
 		if err != nil {
 			logger.Warning("get cpu percent failed:", err)
+			status.UnavailableMetrics = append(status.UnavailableMetrics, "cpu")
 		} else {
 			status.Cpu = util
 		}
@@ -686,36 +737,13 @@ func (s *ServerService) GetStatus(lastStatus *Status) *Status {
 
 		status.LogicalPro = runtime.NumCPU()
 
-		if status.CpuSpeedMhz = s.cachedCpuSpeedMhz; s.cachedCpuSpeedMhz == 0 && time.Since(s.lastCpuInfoAttempt) > 5*time.Minute {
-			s.lastCpuInfoAttempt = time.Now()
-			done := make(chan struct{})
-			go func() {
-				defer close(done)
-				cpuInfos, err := cpu.Info()
-				if err != nil {
-					logger.Warning("get cpu info failed:", err)
-					return
-				}
-				if len(cpuInfos) > 0 {
-					s.cachedCpuSpeedMhz = cpuInfos[0].Mhz
-					status.CpuSpeedMhz = s.cachedCpuSpeedMhz
-				} else {
-					logger.Warning("could not find cpu info")
-				}
-			}()
-			select {
-			case <-done:
-			case <-time.After(1500 * time.Millisecond):
-				logger.Warning("cpu info query timed out; will retry later")
-			}
-		} else if s.cachedCpuSpeedMhz != 0 {
-			status.CpuSpeedMhz = s.cachedCpuSpeedMhz
-		}
+		status.CpuSpeedMhz = s.cpuSpeedMHz()
 
 		// Uptime
 		upTime, err := host.Uptime()
 		if err != nil {
 			logger.Warning("get uptime failed:", err)
+			status.UnavailableMetrics = append(status.UnavailableMetrics, "uptime")
 		} else {
 			status.Uptime = upTime
 		}
@@ -728,6 +756,7 @@ func (s *ServerService) GetStatus(lastStatus *Status) *Status {
 	} else {
 		status.Mem.Current = memInfo.Used
 		status.Mem.Total = memInfo.Total
+		status.Mem.Available = new(memInfo.Available)
 	}
 
 	if scoped == nil {
@@ -777,7 +806,7 @@ func (s *ServerService) GetStatus(lastStatus *Status) *Status {
 	avgState, err := load.Avg()
 	if err != nil {
 		logger.Warning("get load avg failed:", err)
-	} else {
+	} else if validNodeLoad(avgState.Load1) && validNodeLoad(avgState.Load5) && validNodeLoad(avgState.Load15) {
 		status.Loads = []float64{avgState.Load1, avgState.Load5, avgState.Load15}
 	}
 
@@ -787,30 +816,32 @@ func (s *ServerService) GetStatus(lastStatus *Status) *Status {
 	status.TcpCount, err = sys.GetTCPCount()
 	if err != nil {
 		logger.Warning("get tcp connections failed:", err)
+		status.UnavailableMetrics = append(status.UnavailableMetrics, "tcpCount")
 	}
 
 	status.UdpCount, err = sys.GetUDPCount()
 	if err != nil {
 		logger.Warning("get udp connections failed:", err)
+		status.UnavailableMetrics = append(status.UnavailableMetrics, "udpCount")
 	}
 
 	s.resolvePublicIPsInBackground()
 	status.PublicIP.IPv4, status.PublicIP.IPv6 = s.publicIPs()
 
-	// Xray status
-	if s.xrayService.IsXrayRunning() {
+	// Xray status: the published process decides Running even while its stop is
+	// unconfirmed; held-back causes are reported here and in the node list.
+	heldBack := s.xrayService.GetHeldBackConfig()
+	if process := currentXrayProcess(); process != nil && process.IsRunning() {
 		status.Xray.State = Running
-		// A core that runs but was refused the new config is a fault the
-		// operator only ever sees here and in the node list.
-		status.Xray.ErrorMsg = s.xrayService.GetHeldBackConfig()
+		status.Xray.ErrorMsg = heldBack
 	} else {
-		err := s.xrayService.GetXrayErr()
-		if err != nil {
+		refused := s.xrayService.refusedConfig()
+		if refused != "" || s.xrayService.GetXrayErr() != nil {
 			status.Xray.State = Error
 		} else {
 			status.Xray.State = Stop
 		}
-		status.Xray.ErrorMsg = s.xrayService.GetXrayResult()
+		status.Xray.ErrorMsg = joinXrayReasons(refused, s.xrayService.GetXrayResult())
 	}
 	status.Xray.Version = s.xrayService.GetXrayVersion()
 
@@ -880,11 +911,7 @@ func (s *ServerService) AppendStatusSample(t time.Time, status *Status) {
 	appendScopedMetric(status, "pktDown", t, float64(status.NetIO.PktDown))
 	systemMetrics.append("tcpCount", t, float64(status.TcpCount))
 	systemMetrics.append("udpCount", t, float64(status.UdpCount))
-	online := 0
-	if process := currentXrayProcess(); process != nil && process.IsRunning() {
-		online = len(process.GetOnlineClients())
-	}
-	systemMetrics.append("online", t, float64(online))
+	systemMetrics.append("online", t, float64(len((&InboundService{}).GetOnlineClients())))
 	if len(status.Loads) >= 3 {
 		systemMetrics.append("load1", t, status.Loads[0])
 		systemMetrics.append("load5", t, status.Loads[1])
@@ -971,9 +998,19 @@ var (
 )
 
 func (s *ServerService) GetXrayVersions() ([]string, error) {
-	const bufferSize = 8192
+	return s.GetXrayVersionsContext(context.Background())
+}
 
-	req, reqErr := http.NewRequestWithContext(context.Background(), http.MethodGet, xrayReleasesURL, nil)
+func (s *ServerService) GetXrayVersionsContext(ctx context.Context) ([]string, error) {
+	const bufferSize = 8192
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	req, reqErr := http.NewRequestWithContext(ctx, http.MethodGet, xrayReleasesURL, nil)
 	if reqErr != nil {
 		return nil, reqErr
 	}
@@ -1045,6 +1082,30 @@ func (s *ServerService) RestartXrayService() error {
 	return s.restartXrayService(XrayOriginManual)
 }
 
+// DropDepletedSessions coalesces a remote master depletion request on this node (#7411).
+func (s *ServerService) DropDepletedSessions(emails []string) error {
+	return s.DropDepletedSessionsContext(context.Background(), emails)
+}
+
+func (s *ServerService) DropDepletedSessionsContext(ctx context.Context, emails []string) error {
+	err := s.xrayService.DropDepletedSessionsContext(ctx, emails)
+	if err != nil {
+		if !errors.Is(err, ErrDepletionReceiverBusy) && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+			logger.Error("drop depleted xray sessions failed:", err)
+		}
+		return err
+	}
+	return nil
+}
+
+func (s *ServerService) ConfirmDepletionCutoff(emails []string) error {
+	return s.ConfirmDepletionCutoffContext(context.Background(), emails)
+}
+
+func (s *ServerService) ConfirmDepletionCutoffContext(ctx context.Context, emails []string) error {
+	return s.xrayService.dropDepletedSessionsContext(ctx, emails, true)
+}
+
 func (s *ServerService) restartXrayService(origin XrayOrigin) error {
 	err := s.xrayService.RestartXrayFrom(true, origin)
 	if err != nil {
@@ -1054,7 +1115,13 @@ func (s *ServerService) restartXrayService(origin XrayOrigin) error {
 	return nil
 }
 
-func (s *ServerService) downloadXRay(version string) (string, error) {
+func (s *ServerService) downloadXRayContext(ctx context.Context, version string) (string, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	osName := runtime.GOOS
 	arch := runtime.GOARCH
 
@@ -1085,7 +1152,7 @@ func (s *ServerService) downloadXRay(version string) (string, error) {
 	fileName := fmt.Sprintf("Xray-%s-%s.zip", osName, arch)
 	url := fmt.Sprintf("%s/%s/%s", xrayDownloadURL, version, fileName)
 	client := s.settingService.NewProxiedHTTPClient(60 * time.Second)
-	req, reqErr := http.NewRequestWithContext(context.Background(), http.MethodGet, url, nil)
+	req, reqErr := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if reqErr != nil {
 		return "", reqErr
 	}
@@ -1125,7 +1192,7 @@ func (s *ServerService) downloadXRay(version string) (string, error) {
 	// Verify the archive against the SHA2-256 published in the release's .dgst
 	// sidecar before installing it. TLS protects the transport, not the artifact;
 	// a corrupted or tampered asset must not be installed and run as xray.
-	want, err := s.fetchXrayDigestSHA256(client, url+".dgst")
+	want, err := s.fetchXrayDigestSHA256Context(ctx, client, url+".dgst")
 	if err != nil {
 		return "", err
 	}
@@ -1151,7 +1218,17 @@ func (s *ServerService) downloadXRay(version string) (string, error) {
 // fetchXrayDigestSHA256 downloads the .dgst sidecar XTLS publishes next to each
 // release asset and returns the SHA2-256 hex digest it lists.
 func (s *ServerService) fetchXrayDigestSHA256(client *http.Client, dgstURL string) (string, error) {
-	req, reqErr := http.NewRequestWithContext(context.Background(), http.MethodGet, dgstURL, nil)
+	return s.fetchXrayDigestSHA256Context(context.Background(), client, dgstURL)
+}
+
+func (s *ServerService) fetchXrayDigestSHA256Context(ctx context.Context, client *http.Client, dgstURL string) (string, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return "", fmt.Errorf("download xray checksum: %w", err)
+	}
+	req, reqErr := http.NewRequestWithContext(ctx, http.MethodGet, dgstURL, nil)
 	if reqErr != nil {
 		return "", fmt.Errorf("download xray checksum: %w", reqErr)
 	}
@@ -1188,7 +1265,21 @@ func parseXrayDigestSHA256(dgst []byte) (string, error) {
 }
 
 func (s *ServerService) UpdateXray(version string) error {
-	versions, err := s.GetXrayVersions()
+	return s.UpdateXrayContext(context.Background(), version)
+}
+
+func (s *ServerService) UpdateXrayContext(ctx context.Context, version string) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	// One shared pre-swap budget bounds release lookup, download, staging, geofile
+	// wait, and validation before the transport write deadline expires.
+	prepCtx, cancelPrep := context.WithTimeout(ctx, xrayUpdatePreSwapTimeout)
+	defer cancelPrep()
+	if err := prepCtx.Err(); err != nil {
+		return err
+	}
+	versions, err := s.GetXrayVersionsContext(prepCtx)
 	if err != nil {
 		return err
 	}
@@ -1198,11 +1289,14 @@ func (s *ServerService) UpdateXray(version string) error {
 
 	// Keep the running core up until the swap. The download may need its panel egress
 	// bridge, and if the candidate fails the config check, clients stay on the old core.
-	zipFileName, err := s.downloadXRay(version)
+	zipFileName, err := s.downloadXRayContext(prepCtx, version)
 	if err != nil {
 		return err
 	}
 	defer os.Remove(zipFileName)
+	if err := prepCtx.Err(); err != nil {
+		return fmt.Errorf("xray %s installation was canceled before staging: %w", version, err)
+	}
 
 	zipFile, err := os.Open(zipFileName)
 	if err != nil {
@@ -1268,13 +1362,15 @@ func (s *ServerService) UpdateXray(version string) error {
 		return err
 	}
 	defer os.Remove(staged)
+	if err := prepCtx.Err(); err != nil {
+		return fmt.Errorf("xray %s installation was canceled after staging: %w", version, err)
+	}
 
-	xrayConfig, err := s.xrayService.GetXrayConfig()
-	if err != nil {
+	if err := s.prepareAndCheckStagedXray(prepCtx, version, staged, target); err != nil {
 		return err
 	}
-	if err := xray.CheckConfig(staged, xrayConfig); err != nil {
-		return fmt.Errorf("xray %s failed the config check and was not installed: %w", version, err)
+	if err := prepCtx.Err(); err != nil {
+		return fmt.Errorf("xray %s installation was canceled before swap: %w", version, err)
 	}
 
 	if runtime.GOOS == "windows" {
@@ -1282,9 +1378,13 @@ func (s *ServerService) UpdateXray(version string) error {
 		if err := s.stopXrayService(XrayOriginBinaryUpdate); err != nil {
 			logger.Warning("failed to stop xray before update:", err)
 		}
-		_ = os.Remove(target)
 	}
-	if err := os.Rename(staged, target); err != nil {
+	if err := installedCore.replace(func() error {
+		if runtime.GOOS == "windows" {
+			_ = os.Remove(target)
+		}
+		return os.Rename(staged, target)
+	}); err != nil {
 		return err
 	}
 
@@ -1293,6 +1393,159 @@ func (s *ServerService) UpdateXray(version string) error {
 		return fmt.Errorf("xray %s is installed, but the restart failed: %w", version, err)
 	}
 
+	return nil
+}
+
+var (
+	xrayUpdatePreSwapTimeout     = 12 * time.Minute
+	stagedGeofileDownloadTimeout = 10 * time.Minute
+)
+
+type stagedXrayAuthority struct {
+	generation      uint64
+	revocationGen   uint64
+	stopSeq         uint64
+	manuallyStopped bool
+}
+
+func captureStagedXrayAuthority() stagedXrayAuthority {
+	return stagedXrayAuthority{
+		generation:      database.ConnectionGeneration(),
+		revocationGen:   xrayState.currentRevocationGen(),
+		stopSeq:         xrayState.currentStopSeq(),
+		manuallyStopped: isManuallyStopped.Load(),
+	}
+}
+
+func (a stagedXrayAuthority) lifecycleUnchanged(cur stagedXrayAuthority) bool {
+	return a.generation == cur.generation &&
+		a.stopSeq == cur.stopSeq &&
+		a.manuallyStopped == cur.manuallyStopped
+}
+
+func snapshotOptionalExecutable(path string) (os.FileInfo, bool, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, false, nil
+		}
+		return nil, false, err
+	}
+	return info, true, nil
+}
+
+func targetMatchesSnapshot(path string, before os.FileInfo, existed bool) bool {
+	cur, err := os.Stat(path)
+	if !existed {
+		return os.IsNotExist(err)
+	}
+	return err == nil && xray.SameExecutableFileInfo(before, cur)
+}
+
+// prepareAndCheckStagedXray fetches missing routing/scheduled geofiles and any
+// legacy-required unscheduled assets for staged, then validates a fresh config.
+func (s *ServerService) prepareAndCheckStagedXray(ctx context.Context, version, staged, target string) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	stagedSnap, err := xray.SnapshotExecutable(staged)
+	if err != nil {
+		return fmt.Errorf("xray %s staged binary could not be verified and was not installed: %w", version, err)
+	}
+	targetBefore, targetExisted, err := snapshotOptionalExecutable(target)
+	if err != nil {
+		return fmt.Errorf("xray %s target binary could not be inspected and was not installed: %w", version, err)
+	}
+
+	var xrayConfig *xray.Config
+	releasePlan := func() {
+		if xrayConfig != nil {
+			panelOpenVPN.Release(xrayConfig.OpenVPN)
+			xrayConfig = nil
+		}
+	}
+	defer releasePlan()
+
+	authority := captureStagedXrayAuthority()
+	xrayConfig, err = s.xrayService.GetXrayConfig()
+	if err != nil {
+		return err
+	}
+
+	waitedForGeofiles := false
+	var freshConfigEpoch, freshRevocationGen uint64
+	baseMissing := missingGeofiles(xrayConfig)
+	_, legacyDownloadable, probeSnap, legacy := classifyCandidateUnscheduledGeofiles(ctx, xrayConfig, staged)
+	legacyConfirmed := legacy && probeSnap.MatchesCurrent() && stagedSnap.MatchesCurrent()
+	required := baseMissing
+	if legacyConfirmed && len(legacyDownloadable) > 0 {
+		required = mergeGeofileNames(baseMissing, legacyDownloadable)
+	}
+	if len(required) > 0 && stagedSnap.MatchesCurrent() {
+		// Release the initial OpenVPN plan before waiting on network downloads.
+		releasePlan()
+		dlCtx, cancel := context.WithTimeout(ctx, stagedGeofileDownloadTimeout)
+		dlErr := downloadGeofileNamesContext(dlCtx, required)
+		cancel()
+		if dlErr != nil {
+			return fmt.Errorf("xray %s failed preparing required geo databases and was not installed: %w", version, dlErr)
+		}
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("xray %s installation was canceled during geo database download: %w", version, err)
+		}
+		if !stagedSnap.MatchesCurrent() || !targetMatchesSnapshot(target, targetBefore, targetExisted) {
+			return fmt.Errorf("xray %s binary state changed before validation and was not installed", version)
+		}
+		afterDownload := captureStagedXrayAuthority()
+		if !authority.lifecycleUnchanged(afterDownload) || afterDownload.revocationGen != authority.revocationGen {
+			return fmt.Errorf("xray %s was not installed because panel state changed during geo database download; retry the update", version)
+		}
+		authority = afterDownload
+		waitedForGeofiles = true
+		// Capture build state right before rebuilding so post-download CheckConfig guards only wait paths.
+		freshConfigEpoch, freshRevocationGen = xrayState.currentBuildState()
+		xrayConfig, err = s.xrayService.GetXrayConfig()
+		if err != nil {
+			return fmt.Errorf("xray %s failed to build current config after geo database download and was not installed: %w", version, err)
+		}
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("xray %s installation was canceled before validation: %w", version, err)
+		}
+		stillMissing := missingGeofiles(xrayConfig)
+		if legacyConfirmed && probeSnap.MatchesCurrent() && stagedSnap.MatchesCurrent() {
+			stillMissing = mergeGeofileNames(stillMissing, downloadableUnscheduledGeofiles(xrayConfig))
+		}
+		if len(stillMissing) > 0 {
+			return fmt.Errorf("xray %s requires newly referenced geo database %s and was not installed; retry the core switch", version, strings.Join(stillMissing, ", "))
+		}
+	}
+
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("xray %s installation was canceled before validation: %w", version, err)
+	}
+	if !stagedSnap.MatchesCurrent() || !targetMatchesSnapshot(target, targetBefore, targetExisted) {
+		return fmt.Errorf("xray %s binary state changed before validation and was not installed", version)
+	}
+	checkErr := xray.CheckConfigContext(ctx, staged, xrayConfig)
+	releasePlan()
+	if checkErr != nil {
+		return fmt.Errorf("xray %s failed the config check and was not installed: %w", version, checkErr)
+	}
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("xray %s installation was canceled before swap: %w", version, err)
+	}
+	if !authority.lifecycleUnchanged(captureStagedXrayAuthority()) || !stagedSnap.MatchesCurrent() || !targetMatchesSnapshot(target, targetBefore, targetExisted) {
+		return fmt.Errorf("xray %s was not installed because panel core state changed during validation; retry the update", version)
+	}
+	if waitedForGeofiles {
+		curEpoch, curRevocationGen := xrayState.currentBuildState()
+		if curEpoch != freshConfigEpoch || curRevocationGen != freshRevocationGen {
+			return fmt.Errorf("xray %s was not installed because panel configuration changed during validation; retry the update", version)
+		}
+	}
 	return nil
 }
 
@@ -1680,11 +1933,11 @@ func logEntryContains(line string, suffixes []string) bool {
 }
 
 func (s *ServerService) GetConfigJson() (any, error) {
-	config, err := s.xrayService.GetXrayConfig()
+	config, err := s.xrayService.GetRedactedXrayConfig()
 	if err != nil {
 		return nil, err
 	}
-	contents, err := json.MarshalIndent(config, "", "  ")
+	contents, err := json.MarshalIndent(config.Redacted(), "", "  ")
 	if err != nil {
 		return nil, err
 	}
@@ -1812,7 +2065,10 @@ func (s *ServerService) GetMigration() ([]byte, string, error) {
 		tmp.Close()
 		defer os.Remove(tmpPath)
 
-		if err := database.ExportPostgresToSQLite(config.GetDBDSN(), tmpPath); err != nil {
+		err = s.withPostgresBackupProtection(func(*os.File) error {
+			return database.ExportPostgresToSQLite(config.GetDBDSN(), tmpPath)
+		})
+		if err != nil {
 			return nil, "", err
 		}
 		data, err := os.ReadFile(tmpPath)
@@ -1881,14 +2137,13 @@ func captureHostBoundSettings() hostBoundSnapshot {
 }
 
 func restoreHostBoundSettings(snap hostBoundSnapshot) {
-	if !snap.taken {
+	restoreHostBoundSettingsOn(database.GetDB(), snap)
+}
+
+func restoreHostBoundSettingsOn(db *gorm.DB, snap hostBoundSnapshot) {
+	if !snap.taken || db == nil {
 		return
 	}
-	db := database.GetDB()
-	if db == nil {
-		return
-	}
-	settingSvc := &SettingService{}
 	for _, key := range hostBoundSettingKeys {
 		if _, had := snap.present[key]; !had {
 			// Absent because it is minted on demand, not because a default applied:
@@ -1898,12 +2153,14 @@ func restoreHostBoundSettings(snap hostBoundSnapshot) {
 			}
 			if err := db.Where("key = ?", key).Delete(&model.Setting{}).Error; err != nil {
 				logger.Warningf("Import: could not drop imported setting %q: %v", key, err)
+			} else {
+				InvalidateSettingKey(key)
 			}
 			continue
 		}
 		// saveSetting rather than Assign(struct): GORM drops zero-valued fields from
 		// the assignment map, so an empty local value never overwrote the import.
-		if err := settingSvc.saveSetting(key, snap.values[key]); err != nil {
+		if err := saveSettingOn(db, key, snap.values[key]); err != nil {
 			logger.Warningf("Import: could not restore setting %q for this machine: %v", key, err)
 		}
 	}
@@ -1919,9 +2176,20 @@ var lazilyMintedSettingKeys = map[string]bool{
 	"nodeMtlsClientCAPem":   true,
 }
 
+var databaseImportMu sync.Mutex
+
 func (s *ServerService) ImportDB(file multipart.File, keepHostSettings bool) error {
+	return s.ImportDBContext(context.Background(), file, keepHostSettings)
+}
+
+// ImportDBContext honors cancellation during PostgreSQL archive preparation.
+func (s *ServerService) ImportDBContext(ctx context.Context, file multipart.File, keepHostSettings bool) error {
+	if !databaseImportMu.TryLock() {
+		return ErrDatabaseRestoring
+	}
+	defer databaseImportMu.Unlock()
 	if database.IsPostgres() {
-		return s.importPostgresDB(file, keepHostSettings)
+		return s.importPostgresDB(ctx, file, keepHostSettings)
 	}
 	kind, err := sniffUploadKind(file)
 	if err != nil {
@@ -1935,7 +2203,11 @@ func (s *ServerService) ImportDB(file multipart.File, keepHostSettings bool) err
 		return common.NewError("Invalid file: expected a SQLite database (.db) from Back Up or a SQLite migration dump (.dump)")
 	}
 
-	tempPath := fmt.Sprintf("%s.temp", config.GetDBPath())
+	livePath, err := database.SQLiteDatabasePath(config.GetDBPath())
+	if err != nil {
+		return fmt.Errorf("resolve SQLite database path: %w", err)
+	}
+	tempPath := livePath + ".temp"
 
 	if _, err := os.Stat(tempPath); err == nil {
 		if errRemove := os.Remove(tempPath); errRemove != nil {
@@ -1969,7 +2241,7 @@ func (s *ServerService) ImportDB(file multipart.File, keepHostSettings bool) err
 		return err
 	}
 
-	xrayStopped := true
+	xrayStopped := false
 	defer func() {
 		if xrayStopped {
 			if errR := s.restartXrayService(XrayOriginDatabaseRestore); errR != nil {
@@ -1977,12 +2249,34 @@ func (s *ServerService) ImportDB(file multipart.File, keepHostSettings bool) err
 			}
 		}
 	}()
+	_, releaseRestore, err := beginDatabaseRestore()
+	if err != nil {
+		return err
+	}
+	keepMaintenance := false
+	defer func() {
+		if !keepMaintenance {
+			if err := releaseRestore(); err != nil {
+				xrayStopped = false
+				logger.Warning("release database restore lock:", err)
+			}
+		}
+	}()
+	history, err := database.ReadInboundMoveRestoreHistory(database.GetDB())
+	if err != nil {
+		return err
+	}
+	if err := history.CheckSQLite(tempPath); err != nil {
+		return err
+	}
+	xrayStopped = true
 	if errStop := s.stopXrayService(XrayOriginDatabaseRestore); errStop != nil {
 		logger.Warningf("Failed to stop Xray before DB import: %v", errStop)
 	}
 
 	if errClose := database.CloseDB(); errClose != nil {
-		logger.Warningf("Failed to close existing DB before replacement: %v", errClose)
+		keepMaintenance, xrayStopped = true, false
+		return fmt.Errorf("close database before replacement: %w", errClose)
 	}
 
 	// Registered after the xray-restart defer so it runs first (LIFO): every
@@ -1990,16 +2284,17 @@ func (s *ServerService) ImportDB(file multipart.File, keepHostSettings bool) err
 	// restart needs an open pool to build the xray config from it.
 	dbReopened := false
 	defer func() {
-		if dbReopened {
+		if dbReopened || keepMaintenance {
 			return
 		}
-		if errReopen := database.InitDB(config.GetDBPath()); errReopen != nil {
+		if errReopen := database.InitDB(livePath); errReopen != nil {
 			logger.Warningf("Failed to reopen the database after import error: %v", errReopen)
+			keepMaintenance, xrayStopped = true, false
 		}
 	}()
 
 	// Backup the current database for fallback
-	fallbackPath := fmt.Sprintf("%s.backup", config.GetDBPath())
+	fallbackPath := livePath + ".backup"
 
 	// Remove the existing fallback file (if any)
 	if _, err := os.Stat(fallbackPath); err == nil {
@@ -2009,27 +2304,29 @@ func (s *ServerService) ImportDB(file multipart.File, keepHostSettings bool) err
 	}
 
 	// Move the current database to the fallback location
-	if err = os.Rename(config.GetDBPath(), fallbackPath); err != nil {
+	if err = os.Rename(livePath, fallbackPath); err != nil {
 		return common.NewErrorf("Error backing up current db file: %v", err)
 	}
 
 	// Move temp to DB path
-	if err = os.Rename(tempPath, config.GetDBPath()); err != nil {
+	if err = os.Rename(tempPath, livePath); err != nil {
 		// Restore from fallback
-		if errRename := os.Rename(fallbackPath, config.GetDBPath()); errRename != nil {
+		if errRename := os.Rename(fallbackPath, livePath); errRename != nil {
+			keepMaintenance, xrayStopped = true, false
 			return common.NewErrorf("Error moving db file and restoring fallback: %v", errRename)
 		}
 		return common.NewErrorf("Error moving db file: %v", err)
 	}
 
 	// Open & migrate new DB
-	if err = database.InitDB(config.GetDBPath()); err != nil {
+	if err = database.InitDB(livePath); err != nil {
 		// A failed InitDB still holds the imported file open; close before the
 		// rename or Windows refuses to replace it.
 		if errClose := database.CloseDB(); errClose != nil {
 			logger.Warningf("Failed to close the imported DB before restoring fallback: %v", errClose)
 		}
-		if errRename := os.Rename(fallbackPath, config.GetDBPath()); errRename != nil {
+		if errRename := os.Rename(fallbackPath, livePath); errRename != nil {
+			keepMaintenance, xrayStopped = true, false
 			return common.NewErrorf("Error migrating db and restoring fallback: %v", errRename)
 		}
 		return common.NewErrorf("Error migrating db: %v", err)
@@ -2038,8 +2335,29 @@ func (s *ServerService) ImportDB(file multipart.File, keepHostSettings bool) err
 
 	restoreHostBoundSettings(keptSettings)
 
-	s.inboundService.MigrateDB()
+	if err := s.inboundService.MigrateDB(); err != nil {
+		rollbackErr := database.CloseDB()
+		if rollbackErr == nil {
+			rollbackErr = os.Rename(fallbackPath, livePath)
+		}
+		if rollbackErr != nil {
+			keepMaintenance, xrayStopped = true, false
+			return common.NewErrorf("Inbound migration failed: %v; restoring the original database also failed: %v", err, rollbackErr)
+		}
+		dbReopened = false
+		return common.NewErrorf("Inbound migration failed and the original database was restored: %v", err)
+	}
+	database.MarkRestored()
+	if err := saveSettingOn(database.GetDB(), pgmaintenance.EnabledSettingKey, "false"); err != nil {
+		return common.NewErrorf("Imported DB but failed to disable automatic maintenance: %v", err)
+	}
+	if err := database.RenameConfigData(database.GetDB()); err != nil {
+		return common.NewErrorf("Imported DB but failed to mark it as restored for the panel managing it: %v", err)
+	}
 
+	if err := releaseRestore(); err != nil {
+		return err
+	}
 	xrayStopped = false
 	if err = s.restartXrayService(XrayOriginDatabaseRestore); err != nil {
 		return common.NewErrorf("Imported DB but failed to start Xray: %v; the previous database was kept at %s", err, fallbackPath)
@@ -2101,20 +2419,31 @@ func (s *ServerService) exportPostgresDB() ([]byte, error) {
 	if err != nil {
 		return nil, common.NewErrorf("invalid PostgreSQL DSN: %v", err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), pgDumpTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, "--format=custom", "--no-owner", "--no-privileges", "--dbname", dbname)
-	cmd.Env = env
-	// Stop waiting for the output pipes shortly after pg_dump is killed.
-	cmd.WaitDelay = 10 * time.Second
-	var out, stderr bytes.Buffer
-	cmd.Stdout = &out
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		if ctx.Err() != nil {
-			return nil, common.NewErrorf("pg_dump did not finish within %s; check that the PostgreSQL server is responding", pgDumpTimeout)
+	var out bytes.Buffer
+	err = s.withPostgresBackupProtection(func(hostLock *os.File) error {
+		ctx, cancel := context.WithTimeout(context.Background(), pgDumpTimeout)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, bin, "--format=custom", "--no-owner", "--no-privileges",
+			"--exclude-schema="+database.PostgresMaintenanceSchema, "--dbname", dbname)
+		cmd.Env = env
+		if hostLock != nil {
+			cmd.ExtraFiles = []*os.File{hostLock}
 		}
-		return nil, common.NewErrorf("pg_dump failed: %v: %s", err, strings.TrimSpace(stderr.String()))
+		// Stop waiting for the output pipes shortly after pg_dump is killed.
+		cmd.WaitDelay = 10 * time.Second
+		var stderr bytes.Buffer
+		cmd.Stdout = &out
+		cmd.Stderr = &stderr
+		if err := cmd.Run(); err != nil {
+			if ctx.Err() != nil {
+				return common.NewErrorf("pg_dump did not finish within %s; check that the PostgreSQL server is responding", pgDumpTimeout)
+			}
+			return common.NewErrorf("pg_dump failed: %v: %s", err, strings.TrimSpace(stderr.String()))
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return out.Bytes(), nil
 }
@@ -2131,15 +2460,18 @@ var pgArchiveVersionIntroducedIn = map[string]int{
 
 // checkPgRestoreCanRead probes the dump with pg_restore --list (reads only the
 // TOC, no database connection) so an unreadable file fails before Xray is stopped.
-func checkPgRestoreCanRead(bin, dumpPath string) error {
-	cmd := exec.CommandContext(context.Background(), bin, "--list", dumpPath)
+func checkPgRestoreCanRead(ctx context.Context, bin, dumpPath string) error {
+	cmd := exec.CommandContext(ctx, bin, "--list", dumpPath)
 	cmd.Stdout = io.Discard
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if cmd.Run() == nil {
 		return nil
 	}
-	return pgRestoreReadFailureError(strings.TrimSpace(stderr.String()), pgRestoreVersion(bin))
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return pgRestoreReadFailureError(strings.TrimSpace(stderr.String()), pgRestoreVersion(ctx, bin))
 }
 
 func pgRestoreReadFailureError(probeOutput, localVersion string) error {
@@ -2156,8 +2488,8 @@ func pgRestoreReadFailureError(probeOutput, localVersion string) error {
 	return common.NewErrorf("This backup was created by a newer pg_dump than the server's pg_restore (version %s) can read; upgrade the postgresql-client package and retry the import", localVersion)
 }
 
-func pgRestoreVersion(bin string) string {
-	out, err := exec.CommandContext(context.Background(), bin, "--version").Output()
+func pgRestoreVersion(ctx context.Context, bin string) string {
+	out, err := exec.CommandContext(ctx, bin, "--version").Output()
 	if err != nil {
 		return ""
 	}
@@ -2166,6 +2498,145 @@ func pgRestoreVersion(bin string) string {
 
 func parsePgToolVersion(versionOutput string) string {
 	return pgToolVersionPattern.FindString(versionOutput)
+}
+
+func supportsRestrictedPgRestore(version string) bool {
+	majorText, minorText, _ := strings.Cut(version, ".")
+	major, majorErr := strconv.Atoi(majorText)
+	minor, minorErr := strconv.Atoi(minorText)
+	if majorErr != nil || minorErr != nil {
+		return false
+	}
+	// Plain-format archive execution needs the corrected psql restricted mode.
+	// https://www.postgresql.org/support/security/CVE-2026-18408/
+	minimum := map[int]int{14: 24, 15: 19, 16: 15, 17: 11, 18: 6}
+	required, known := minimum[major]
+	return major > 18 || (known && minor >= required)
+}
+
+func checkRestrictedRestoreSQL(path string) error {
+	file, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	scanner := bufio.NewScanner(io.LimitReader(file, 8<<10))
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" || strings.HasPrefix(line, "--") {
+			continue
+		}
+		if strings.HasPrefix(line, `\restrict `) {
+			return nil
+		}
+		break
+	}
+	if err := scanner.Err(); err != nil {
+		return fmt.Errorf("read rendered PostgreSQL restore: %w", err)
+	}
+	return errors.New("pg_restore did not produce a restricted SQL script")
+}
+
+// writePgRestoreListPreservingHostExtensions bypasses DROP/CREATE only for
+// the two installed, host-owned maintenance extensions.
+func writePgRestoreListPreservingHostExtensions(ctx context.Context, bin, dumpPath, listPath string) error {
+	cmd := exec.CommandContext(ctx, bin, "--list", dumpPath)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	list, err := cmd.Output()
+	if err != nil {
+		if contextErr := ctx.Err(); contextErr != nil {
+			return fmt.Errorf("read PostgreSQL restore list: %w", contextErr)
+		}
+		return fmt.Errorf("read PostgreSQL restore list: %w: %s", err, strings.TrimSpace(stderr.String()))
+	}
+	var installed []restoreExtension
+	if err := database.GetDB().WithContext(ctx).Raw(`SELECT e.extname AS name,
+		pg_catalog.pg_has_role(e.extowner, 'USAGE') AS owned,
+		EXISTS (SELECT 1 FROM pg_catalog.pg_depend d
+			JOIN pg_catalog.pg_proc p ON p.oid = d.objid
+			JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+			WHERE d.refclassid = 'pg_catalog.pg_extension'::pg_catalog.regclass AND d.refobjid = e.oid
+			  AND d.classid = 'pg_catalog.pg_proc'::pg_catalog.regclass AND d.deptype = 'e'
+			  AND ((e.extname = 'pg_repack' AND n.nspname = 'repack' AND p.proname = 'repack_swap'
+			        AND p.proargtypes[0] = 'pg_catalog.oid'::pg_catalog.regtype AND p.pronargs = 1)
+			    OR (e.extname = 'pgstattuple' AND p.proname = 'pgstattuple_approx'
+			        AND p.proargtypes[0] = 'pg_catalog.regclass'::pg_catalog.regtype AND p.pronargs = 1))
+		) AS compatible
+		FROM pg_catalog.pg_extension e`).Scan(&installed).Error; err != nil {
+		return fmt.Errorf("inspect destination extensions: %w", err)
+	}
+	destination := make(map[string]restoreExtension, len(installed))
+	for _, e := range installed {
+		destination[e.Name] = e
+	}
+	filtered, err := filterPgRestoreList(list, destination)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(listPath, filtered, 0o600); err != nil {
+		return fmt.Errorf("write PostgreSQL restore list: %w", err)
+	}
+	return nil
+}
+
+func extensionRestoreEntry(line string) (name string, definition bool) {
+	if strings.HasPrefix(strings.TrimSpace(line), ";") {
+		return "", false
+	}
+	_, entry, ok := strings.Cut(line, ";")
+	if !ok {
+		return "", false
+	}
+	fields := strings.Fields(entry)
+	if len(fields) < 5 {
+		return "", false
+	}
+	entry = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(entry), fields[0]))
+	entry = strings.TrimSpace(strings.TrimPrefix(entry, fields[1]))
+	if name, ok := strings.CutPrefix(entry, "EXTENSION - "); ok {
+		return strings.TrimSpace(name), true
+	}
+	if name, ok := strings.CutPrefix(entry, "COMMENT - EXTENSION "); ok {
+		return strings.TrimSpace(name), false
+	}
+	return "", false
+}
+
+type restoreExtension struct {
+	Name       string
+	Owned      bool
+	Compatible bool
+}
+
+func filterPgRestoreList(list []byte, destination map[string]restoreExtension) ([]byte, error) {
+	var out strings.Builder
+	lines := strings.Split(strings.ReplaceAll(string(list), "\r\n", "\n"), "\n")
+	preserve := make(map[string]bool, 2)
+	for _, line := range lines {
+		name, definition := extensionRestoreEntry(line)
+		if !definition || (name != "pg_repack" && name != "pgstattuple") {
+			continue
+		}
+		extension, installed := destination[name]
+		if !installed {
+			return nil, fmt.Errorf("restore requires PostgreSQL extension %q on the destination", name)
+		}
+		if !extension.Owned {
+			if !extension.Compatible {
+				return nil, fmt.Errorf("restore requires a compatible host-managed PostgreSQL extension %q", name)
+			}
+			preserve[name] = true
+		}
+	}
+	for _, line := range lines {
+		name, _ := extensionRestoreEntry(line)
+		if !preserve[name] {
+			out.WriteString(line)
+			out.WriteByte('\n')
+		}
+	}
+	return []byte(out.String()), nil
 }
 
 const (
@@ -2203,14 +2674,19 @@ func sniffUploadKind(file multipart.File) (int, error) {
 	return sniffImportKind(header[:n]), nil
 }
 
-func (s *ServerService) importPostgresDB(file multipart.File, keepHostSettings bool) error {
+var postgresImportMu sync.Mutex
+
+func (s *ServerService) importPostgresDB(ctx context.Context, file multipart.File, keepHostSettings bool) error {
+	postgresImportMu.Lock()
+	defer postgresImportMu.Unlock()
+
 	kind, err := sniffUploadKind(file)
 	if err != nil {
 		return common.NewErrorf("Error reading uploaded file: %v", err)
 	}
 	switch kind {
 	case importKindPgDump:
-		return s.restorePostgresDump(file, keepHostSettings)
+		return s.restorePostgresDump(ctx, file, keepHostSettings)
 	case importKindSQLiteDB:
 		return s.migrateSQLiteIntoPostgres(file, false, keepHostSettings)
 	case importKindSQLiteDump:
@@ -2220,10 +2696,61 @@ func (s *ServerService) importPostgresDB(file multipart.File, keepHostSettings b
 	}
 }
 
-func (s *ServerService) restorePostgresDump(file multipart.File, keepHostSettings bool) error {
+func (s *ServerService) reopenPostgresAfterImport(lease *database.MaintenanceLease, imported bool, keptSettings hostBoundSnapshot) error {
+	var migrationErr error
+	err := lease.InitDB(config.GetDBPath(), func(db *gorm.DB) error {
+		if imported {
+			restoreHostBoundSettingsOn(db, keptSettings)
+		}
+		// Jobs and requests still see the closed pool. Another process may
+		// briefly hold locks, so retry only lock acquisition, before any writes.
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			migrationErr = s.inboundService.MigrateDBOn(db)
+			if !errors.Is(migrationErr, errInboundMigrationBusy) || time.Now().After(deadline) {
+				break
+			}
+			select {
+			case <-db.Statement.Context.Done():
+				return db.Statement.Context.Err()
+			case <-time.After(100 * time.Millisecond):
+			}
+		}
+		if migrationErr != nil {
+			return migrationErr
+		}
+		if imported {
+			if err := saveSettingOn(db, pgmaintenance.EnabledSettingKey, "false"); err != nil {
+				return err
+			}
+			if err := database.RenameConfigData(db); err != nil {
+				return err
+			}
+		}
+		return database.ClearPostgresRestorePending(db)
+	})
+	if migrationErr != nil {
+		return fmt.Errorf("database data was imported, but inbound migration failed: %w", migrationErr)
+	}
+	if err != nil {
+		return fmt.Errorf("reopening PostgreSQL after import failed: %w", err)
+	}
+	if imported {
+		database.MarkRestored()
+	}
+	return nil
+}
+
+func (s *ServerService) restorePostgresDump(ctx context.Context, file multipart.File, keepHostSettings bool) error {
+	prepare, cancelPrepare := context.WithTimeout(ctx, time.Hour)
+	defer cancelPrepare()
 	bin, err := exec.LookPath("pg_restore")
 	if err != nil {
 		return common.NewError("pg_restore not found on the server; install the postgresql-client package to restore a PostgreSQL database")
+	}
+	psql, err := exec.LookPath("psql")
+	if err != nil {
+		return common.NewError("psql not found on the server; install the postgresql-client package to restore a PostgreSQL database")
 	}
 	env, dbname, err := pgConnEnv(config.GetDBDSN())
 	if err != nil {
@@ -2244,19 +2771,65 @@ func (s *ServerService) restorePostgresDump(file multipart.File, keepHostSetting
 		return common.NewErrorf("Error closing temporary dump file: %v", err)
 	}
 
-	if err := checkPgRestoreCanRead(bin, tempPath); err != nil {
+	if err := checkPgRestoreCanRead(prepare, bin, tempPath); err != nil {
 		return err
+	}
+	for _, tool := range []string{bin, psql} {
+		if version := pgRestoreVersion(prepare, tool); !supportsRestrictedPgRestore(version) {
+			return fmt.Errorf("%s %s does not support safe restricted archive restore; update postgresql-client", filepath.Base(tool), version)
+		}
 	}
 
 	var keptSettings hostBoundSnapshot
 	if keepHostSettings {
 		keptSettings = captureHostBoundSettings()
 	}
-	if err := checkPgDumpRestoreListeners(bin, tempPath, keptSettings); err != nil {
+	if err := checkPgDumpRestoreListeners(prepare, bin, tempPath, keptSettings); err != nil {
+		return err
+	}
+	sqlFile, err := os.CreateTemp("", "x-ui-pg-restore-*.sql")
+	if err != nil {
+		return fmt.Errorf("stage PostgreSQL restore: %w", err)
+	}
+	defer os.Remove(sqlFile.Name())
+	if err := sqlFile.Close(); err != nil {
+		return err
+	}
+	listFile, err := os.CreateTemp("", "x-ui-pg-restore-*.list")
+	if err != nil {
+		return fmt.Errorf("stage PostgreSQL restore list: %w", err)
+	}
+	listPath := listFile.Name()
+	if err := listFile.Close(); err != nil {
+		_ = os.Remove(listPath)
+		return err
+	}
+	defer os.Remove(listPath)
+	if err := writePgRestoreListPreservingHostExtensions(prepare, bin, tempPath, listPath); err != nil {
+		return err
+	}
+	// Render completely before opening a transaction. If archive decoding fails,
+	// no partly emitted SQL can reach the destination.
+	render := exec.CommandContext(prepare, bin, "--clean", "--if-exists", "--no-owner", "--no-privileges",
+		"--exclude-schema="+database.PostgresMaintenanceSchema, "--use-list="+listPath, "--file", sqlFile.Name(), tempPath)
+	var stderr bytes.Buffer
+	render.Stderr = &stderr
+	if err := render.Run(); err != nil {
+		if contextErr := prepare.Err(); contextErr != nil {
+			return fmt.Errorf("render PostgreSQL restore: %w", contextErr)
+		}
+		return fmt.Errorf("render PostgreSQL restore: %w: %s", err, strings.TrimSpace(stderr.String()))
+	}
+	if err := checkRestrictedRestoreSQL(sqlFile.Name()); err != nil {
+		return err
+	}
+	if err := prepare.Err(); err != nil {
 		return err
 	}
 
-	xrayStopped := true
+	// Once mutation starts, finish recovery under the database lease even if
+	// the HTTP client disconnects.
+	xrayStopped := false
 	defer func() {
 		if xrayStopped {
 			if errR := s.restartXrayService(XrayOriginDatabaseRestore); errR != nil {
@@ -2264,34 +2837,74 @@ func (s *ServerService) restorePostgresDump(file multipart.File, keepHostSetting
 			}
 		}
 	}()
+	lease, releaseRestore, err := beginDatabaseRestore()
+	if err != nil {
+		return err
+	}
+	keepMaintenance := false
+	defer func() {
+		if !keepMaintenance {
+			if err := releaseRestore(); err != nil {
+				xrayStopped = false
+				logger.Warning("release database restore lock:", err)
+			}
+		}
+	}()
+	moveHistory, err := database.ReadInboundMoveRestoreHistory(database.GetDB())
+	if err != nil {
+		return err
+	}
+	clearHistory, verifyHistory, err := moveHistory.PostgresCommands()
+	if err != nil {
+		return err
+	}
+	if err := lease.WithPostgresWork(database.GetDB(), database.MarkPostgresRestorePending); err != nil {
+		return fmt.Errorf("persist PostgreSQL restore marker: %w", err)
+	}
+	xrayStopped = true
 	if errStop := s.stopXrayService(XrayOriginDatabaseRestore); errStop != nil {
 		logger.Warningf("Failed to stop Xray before DB restore: %v", errStop)
 	}
 
 	if errClose := database.CloseDB(); errClose != nil {
-		logger.Warningf("Failed to close existing DB before restore: %v", errClose)
+		keepMaintenance, xrayStopped = true, false
+		return fmt.Errorf("close database before restore: %w", errClose)
 	}
 
-	cmd := exec.CommandContext(context.Background(), bin,
-		"--clean", "--if-exists", "--no-owner", "--no-privileges",
-		"--single-transaction", "--dbname", dbname, tempPath,
-	)
+	fence, err := lease.PostgresFence()
+	if err != nil {
+		keepMaintenance, xrayStopped = true, false
+		return err
+	}
+	psqlArgs := []string{
+		"--no-psqlrc", "--quiet",
+		"--single-transaction", "--set=ON_ERROR_STOP=1", "--dbname", dbname,
+		"--command", fence.TransactionFenceSQL(),
+	}
+	if clearHistory != "" {
+		psqlArgs = append(psqlArgs, "--command", clearHistory)
+	}
+	psqlArgs = append(psqlArgs, "--file", sqlFile.Name())
+	if verifyHistory != "" {
+		psqlArgs = append(psqlArgs, "--command", verifyHistory)
+	}
+	cmd := exec.CommandContext(fence.Context, psql, psqlArgs...)
 	cmd.Env = env
-	var stderr bytes.Buffer
+	stderr.Reset()
 	cmd.Stderr = &stderr
 	runErr := cmd.Run()
 
-	if errInit := database.InitDB(config.GetDBPath()); errInit != nil {
-		return common.NewErrorf("Restore finished but reopening the database failed: %v", errInit)
+	if err := s.reopenPostgresAfterImport(lease, runErr == nil, keptSettings); err != nil {
+		keepMaintenance, xrayStopped = true, false
+		return err
 	}
-	restoreHostBoundSettings(keptSettings)
-
-	s.inboundService.MigrateDB()
 
 	if runErr != nil {
-		return common.NewErrorf("pg_restore failed (database left unchanged): %v: %s", runErr, strings.TrimSpace(stderr.String()))
+		return common.NewErrorf("PostgreSQL restore failed: %v: %s", runErr, strings.TrimSpace(stderr.String()))
 	}
-
+	if err := releaseRestore(); err != nil {
+		return err
+	}
 	xrayStopped = false
 	if err := s.restartXrayService(XrayOriginDatabaseRestore); err != nil {
 		return common.NewErrorf("Restored DB but failed to start Xray: %v", err)
@@ -2336,7 +2949,7 @@ func (s *ServerService) migrateSQLiteIntoPostgres(file multipart.File, isSQLDump
 		return err
 	}
 
-	xrayStopped := true
+	xrayStopped := false
 	defer func() {
 		if xrayStopped {
 			if errR := s.restartXrayService(XrayOriginDatabaseRestore); errR != nil {
@@ -2344,28 +2957,51 @@ func (s *ServerService) migrateSQLiteIntoPostgres(file multipart.File, isSQLDump
 			}
 		}
 	}()
+	lease, releaseRestore, err := beginDatabaseRestore()
+	if err != nil {
+		return err
+	}
+	keepMaintenance := false
+	defer func() {
+		if !keepMaintenance {
+			if err := releaseRestore(); err != nil {
+				xrayStopped = false
+				logger.Warning("release database restore lock:", err)
+			}
+		}
+	}()
+	history, err := database.ReadInboundMoveRestoreHistory(database.GetDB())
+	if err != nil {
+		return err
+	}
+	if err := history.CheckSQLite(dbPath); err != nil {
+		return err
+	}
+	if err := lease.WithPostgresWork(database.GetDB(), database.MarkPostgresRestorePending); err != nil {
+		return fmt.Errorf("persist PostgreSQL restore marker: %w", err)
+	}
+	xrayStopped = true
 	if errStop := s.stopXrayService(XrayOriginDatabaseRestore); errStop != nil {
 		logger.Warningf("Failed to stop Xray before DB restore: %v", errStop)
 	}
 
 	if errClose := database.CloseDB(); errClose != nil {
-		logger.Warningf("Failed to close existing DB before restore: %v", errClose)
+		keepMaintenance, xrayStopped = true, false
+		return fmt.Errorf("close database before restore: %w", errClose)
 	}
 
-	migrateErr := database.MigrateData(dbPath, config.GetDBDSN())
+	migrateErr := lease.RestoreSQLiteData(dbPath, config.GetDBDSN())
 
-	if errInit := database.InitDB(config.GetDBPath()); errInit != nil {
-		return common.NewErrorf("Restore finished but reopening the database failed: %v", errInit)
+	if err := s.reopenPostgresAfterImport(lease, migrateErr == nil, keptSettings); err != nil {
+		keepMaintenance, xrayStopped = true, false
+		return err
 	}
-	if migrateErr == nil {
-		restoreHostBoundSettings(keptSettings)
-	}
-	s.inboundService.MigrateDB()
-
 	if migrateErr != nil {
 		return common.NewErrorf("Importing the SQLite data into PostgreSQL failed: %v; the import runs in a single transaction, so the database was left unchanged", migrateErr)
 	}
-
+	if err := releaseRestore(); err != nil {
+		return err
+	}
 	xrayStopped = false
 	if err := s.restartXrayService(XrayOriginDatabaseRestore); err != nil {
 		return common.NewErrorf("Restored DB but failed to start Xray: %v", err)
@@ -2374,7 +3010,7 @@ func (s *ServerService) migrateSQLiteIntoPostgres(file multipart.File, isSQLDump
 }
 
 func saveUploadedFile(file multipart.File, dstPath string) error {
-	dst, err := os.Create(dstPath)
+	dst, err := os.OpenFile(dstPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err
 	}
@@ -2443,8 +3079,8 @@ type geofileEntry struct {
 var geofileAllowlist = map[string]geofileEntry{
 	"geoip.dat":      {"https://github.com/Loyalsoldier/v2ray-rules-dat", "geoip.dat", "geoip.dat"},
 	"geosite.dat":    {"https://github.com/Loyalsoldier/v2ray-rules-dat", "geosite.dat", "geosite.dat"},
-	"geoip_IR.dat":   {"https://github.com/chocolate4u/Iran-v2ray-rules", "geoip.dat", "geoip_IR.dat"},
-	"geosite_IR.dat": {"https://github.com/chocolate4u/Iran-v2ray-rules", "geosite.dat", "geosite_IR.dat"},
+	"geoip_IR.dat":   {"https://github.com/FDeghy/Iran-v2ray-rules", "geoip.dat", "geoip_IR.dat"},
+	"geosite_IR.dat": {"https://github.com/FDeghy/Iran-v2ray-rules", "geosite.dat", "geosite_IR.dat"},
 	"geoip_RU.dat":   {"https://github.com/runetfreedom/russia-v2ray-rules-dat", "geoip.dat", "geoip_RU.dat"},
 	"geosite_RU.dat": {"https://github.com/runetfreedom/russia-v2ray-rules-dat", "geosite.dat", "geosite_RU.dat"},
 }
@@ -2473,6 +3109,13 @@ func (entry geofileEntry) taggedURL(tag string) string {
 	return entry.Repo + "/releases/download/" + tag + "/" + entry.Asset
 }
 
+// branchURL is the copy every upstream pushes to its release branch once a release has
+// uploaded, so it still serves the last good file when the newest release has none.
+func (entry geofileEntry) branchURL() string {
+	raw := strings.Replace(entry.Repo, "https://github.com/", "https://raw.githubusercontent.com/", 1)
+	return raw + "/release/" + entry.Asset
+}
+
 // stagedGeofile is a verified download waiting to be moved into the asset folder.
 type stagedGeofile struct {
 	destPath  string
@@ -2498,42 +3141,7 @@ func (s *ServerService) UpdateGeofile(fileName string) error {
 		wanted = map[string]geofileEntry{fileName: geofileAllowlist[fileName]}
 	}
 
-	// Atomic per upstream, not across all six: one release's databases belong
-	// together, but a failing repo must not discard another repo's good files.
-	byRepo := make(map[string][]geofileEntry, len(wanted))
-	for _, entry := range wanted {
-		byRepo[entry.Repo] = append(byRepo[entry.Repo], entry)
-	}
-	repos := slices.Sorted(maps.Keys(byRepo))
-
-	binFolder := config.GetBinFolderPath()
-	stageDir, err := os.MkdirTemp(binFolder, "geofile-")
-	if err != nil {
-		return common.NewErrorf("Failed to create staging folder for Geofiles: %v", err)
-	}
-	defer os.RemoveAll(stageDir)
-
-	client := s.settingService.NewProxiedHTTPClient(0)
-
-	var errorMessages []string
-	installed := 0
-	for _, repo := range repos {
-		entries := byRepo[repo]
-		slices.SortFunc(entries, func(a, b geofileEntry) int { return strings.Compare(a.FileName, b.FileName) })
-
-		staged, err := s.stageGeofileRelease(client, entries, binFolder, stageDir)
-		if err != nil {
-			errorMessages = append(errorMessages, err.Error())
-			continue
-		}
-		for _, file := range staged {
-			if err := os.Rename(file.stagePath, file.destPath); err != nil {
-				errorMessages = append(errorMessages, fmt.Sprintf("Failed to install Geofile %s: %v", file.destPath, err))
-				continue
-			}
-			installed++
-		}
-	}
+	installed, errorMessages := s.installGeofiles(wanted)
 
 	// Nothing changed, so there is no reason to restart the core and drop every
 	// client connection.
@@ -2550,23 +3158,125 @@ func (s *ServerService) UpdateGeofile(fileName string) error {
 	return nil
 }
 
-// stageGeofileRelease downloads one upstream's databases and verifies each
-// against a digest from the same release, staging all of them or none.
-func (s *ServerService) stageGeofileRelease(client *http.Client, entries []geofileEntry, binFolder, stageDir string) ([]stagedGeofile, error) {
-	// Resolve "latest" once. These upstreams publish several times a day, and a
-	// release landing mid-batch would check one release's digest against another's bytes.
-	tag, err := resolveGeofileTag(client, entries[0].latestURL())
+// geofileMetadataTimeout bounds small geofile tag and checksum HTTP calls.
+var geofileMetadataTimeout = 30 * time.Second
+
+// geofileReadIdleTimeout cancels a geofile download if no bytes arrive in this
+// window, while allowing slow links making steady progress to finish.
+var geofileReadIdleTimeout = 60 * time.Second
+
+// maxGeofileBytes caps any single downloaded geo database so a misbehaving or
+// compromised upstream cannot exhaust disk space.
+var maxGeofileBytes int64 = 128 << 20
+
+type idleTimeoutReader struct {
+	r        io.Reader
+	timer    *time.Timer
+	timeout  time.Duration
+	timedOut *atomic.Bool
+}
+
+func (r *idleTimeoutReader) Read(p []byte) (int, error) {
+	n, err := r.r.Read(p)
+	if n > 0 {
+		r.timer.Reset(r.timeout)
+	}
+	if err != nil && !errors.Is(err, io.EOF) && r.timedOut.Load() {
+		return n, fmt.Errorf("read stalled for %v: %w", r.timeout, context.DeadlineExceeded)
+	}
+	return n, err
+}
+
+// installGeofiles downloads the wanted databases into the asset folder and reports how
+// many it installed, with one message per upstream that failed.
+func (s *ServerService) installGeofiles(wanted map[string]geofileEntry) (int, []string) {
+	// Atomic per upstream, not across all six: one release's databases belong
+	// together, but a failing repo must not discard another repo's good files.
+	byRepo := make(map[string][]geofileEntry, len(wanted))
+	for _, entry := range wanted {
+		byRepo[entry.Repo] = append(byRepo[entry.Repo], entry)
+	}
+	repos := slices.Sorted(maps.Keys(byRepo))
+
+	binFolder := config.GetBinFolderPath()
+	stageDir, err := os.MkdirTemp(binFolder, "geofile-")
 	if err != nil {
-		return nil, common.NewErrorf("Error resolving Geofile release from %s: %v", entries[0].Repo, err)
+		return 0, []string{fmt.Sprintf("Failed to create staging folder for Geofiles: %v", err)}
+	}
+	defer os.RemoveAll(stageDir)
+
+	ctx := context.Background()
+	client := s.settingService.NewProxiedHTTPClient(0)
+	if client.Transport == nil {
+		if transport, ok := http.DefaultTransport.(*http.Transport); ok {
+			client.Transport = transport.Clone()
+		}
+	}
+	if client.Transport != nil {
+		defer client.CloseIdleConnections()
 	}
 
+	var errorMessages []string
+	installed := 0
+	for _, repo := range repos {
+		entries := byRepo[repo]
+		slices.SortFunc(entries, func(a, b geofileEntry) int { return strings.Compare(a.FileName, b.FileName) })
+
+		staged, err := s.stageGeofileRelease(ctx, client, entries, binFolder, stageDir)
+		if err != nil {
+			errorMessages = append(errorMessages, err.Error())
+			continue
+		}
+		for _, file := range staged {
+			if err := os.Rename(file.stagePath, file.destPath); err != nil {
+				errorMessages = append(errorMessages, fmt.Sprintf("Failed to install Geofile %s: %v", file.destPath, err))
+				continue
+			}
+			installed++
+		}
+	}
+	return installed, errorMessages
+}
+
+// stageGeofileRelease downloads one upstream's databases and verifies each against a
+// digest from the same source, staging all of them or none.
+func (s *ServerService) stageGeofileRelease(ctx context.Context, client *http.Client, entries []geofileEntry, binFolder, stageDir string) ([]stagedGeofile, error) {
+	staged, err := s.stageGeofilesFromRelease(ctx, client, entries, binFolder, stageDir)
+	if err == nil {
+		return staged, nil
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	// A release can be published and then fail to upload, leaving `latest` empty.
+	staged, branchErr := s.stageGeofiles(ctx, client, entries, binFolder, stageDir, geofileEntry.branchURL)
+	if branchErr != nil {
+		return nil, fmt.Errorf("%w; the release branch failed as well: %w", err, branchErr)
+	}
+	logger.Warningf("Geofile release of %s is unusable, used its release branch instead: %v", entries[0].Repo, err)
+	return staged, nil
+}
+
+func (s *ServerService) stageGeofilesFromRelease(ctx context.Context, client *http.Client, entries []geofileEntry, binFolder, stageDir string) ([]stagedGeofile, error) {
+	// Resolve "latest" once. These upstreams publish several times a day, and a
+	// release landing mid-batch would check one release's digest against another's bytes.
+	tag, err := resolveGeofileTag(ctx, client, entries[0].latestURL())
+	if err != nil {
+		return nil, fmt.Errorf("Error resolving Geofile release from %s: %w", entries[0].Repo, err)
+	}
+	return s.stageGeofiles(ctx, client, entries, binFolder, stageDir, func(entry geofileEntry) string {
+		return entry.taggedURL(tag)
+	})
+}
+
+func (s *ServerService) stageGeofiles(ctx context.Context, client *http.Client, entries []geofileEntry, binFolder, stageDir string, assetURL func(geofileEntry) string) ([]stagedGeofile, error) {
 	var staged []stagedGeofile
 	for _, entry := range entries {
 		destPath := filepath.Join(binFolder, entry.FileName)
 		stagePath := filepath.Join(stageDir, entry.FileName)
-		changed, err := s.stageGeofile(client, entry, tag, destPath, stagePath)
+		changed, err := s.stageGeofile(ctx, client, entry, assetURL(entry), destPath, stagePath)
 		if err != nil {
-			return nil, common.NewErrorf("Error downloading Geofile '%s': %v", entry.FileName, err)
+			return nil, fmt.Errorf("Error downloading Geofile '%s': %w", entry.FileName, err)
 		}
 		if changed {
 			staged = append(staged, stagedGeofile{destPath: destPath, stagePath: stagePath})
@@ -2577,11 +3287,18 @@ func (s *ServerService) stageGeofileRelease(client *http.Client, entries []geofi
 
 // resolveGeofileTag reads the immutable release tag a `latest` download
 // redirects to, so the asset and its digest cannot come from two releases.
-func resolveGeofileTag(client *http.Client, latestURL string) (string, error) {
+func resolveGeofileTag(ctx context.Context, client *http.Client, latestURL string) (string, error) {
+	reqCtx := ctx
+	if timeout := geofileMetadataTimeout; timeout > 0 {
+		var cancel context.CancelFunc
+		reqCtx, cancel = context.WithTimeout(ctx, timeout)
+		defer cancel()
+	}
+
 	pinned := *client
 	pinned.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, latestURL, nil)
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, latestURL, nil)
 	if err != nil {
 		return "", err
 	}
@@ -2590,7 +3307,7 @@ func resolveGeofileTag(client *http.Client, latestURL string) (string, error) {
 		return "", err
 	}
 	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, resp.Body)
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
 
 	location := resp.Header.Get("Location")
 	if location == "" {
@@ -2616,9 +3333,22 @@ func geofileTagFromLocation(location string) (string, error) {
 
 // stageGeofile downloads one database into stagePath and checks it against the
 // SHA-256 its upstream publishes. It reports false on 304, staging nothing.
-func (s *ServerService) stageGeofile(client *http.Client, entry geofileEntry, tag, destPath, stagePath string) (bool, error) {
-	assetURL := entry.taggedURL(tag)
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, assetURL, nil)
+func (s *ServerService) stageGeofile(ctx context.Context, client *http.Client, entry geofileEntry, assetURL, destPath, stagePath string) (bool, error) {
+	idleTimeout := geofileReadIdleTimeout
+	reqCtx, cancelReq := context.WithCancel(ctx)
+	defer cancelReq()
+
+	var idleTimedOut atomic.Bool
+	var timer *time.Timer
+	if idleTimeout > 0 {
+		timer = time.AfterFunc(idleTimeout, func() {
+			idleTimedOut.Store(true)
+			cancelReq()
+		})
+		defer timer.Stop()
+	}
+
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, assetURL, nil)
 	if err != nil {
 		return false, common.NewErrorf("Failed to create HTTP request for %s: %v", assetURL, err)
 	}
@@ -2631,9 +3361,15 @@ func (s *ServerService) stageGeofile(client *http.Client, entry geofileEntry, ta
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return false, common.NewErrorf("Failed to download Geofile from %s: %v", assetURL, err)
+		if idleTimedOut.Load() {
+			return false, fmt.Errorf("Failed to download Geofile from %s: stalled for %v: %w", assetURL, idleTimeout, context.DeadlineExceeded)
+		}
+		return false, fmt.Errorf("Failed to download Geofile from %s: %w", assetURL, err)
 	}
 	defer resp.Body.Close()
+	if timer != nil {
+		timer.Reset(idleTimeout)
+	}
 
 	// Parse Last-Modified header from server
 	var serverModTime time.Time
@@ -2665,22 +3401,46 @@ func (s *ServerService) stageGeofile(client *http.Client, entry geofileEntry, ta
 		return false, common.NewErrorf("Failed to download Geofile from %s: received status code %d", assetURL, resp.StatusCode)
 	}
 
+	limit := maxGeofileBytes
+	if resp.ContentLength > limit {
+		return false, common.NewErrorf("Geofile %s exceeds maximum allowed size of %d bytes", entry.FileName, limit)
+	}
+
 	file, err := os.Create(stagePath)
 	if err != nil {
 		return false, common.NewErrorf("Failed to create Geofile %s: %v", stagePath, err)
 	}
+	var body io.Reader = resp.Body
+	if timer != nil {
+		body = &idleTimeoutReader{
+			r:        resp.Body,
+			timer:    timer,
+			timeout:  idleTimeout,
+			timedOut: &idleTimedOut,
+		}
+	}
 	hasher := sha256.New()
-	if _, err := io.Copy(io.MultiWriter(file, hasher), resp.Body); err != nil {
+	written, err := io.Copy(io.MultiWriter(file, hasher), io.LimitReader(body, limit+1))
+	if timer != nil {
+		timer.Stop()
+	}
+	if err != nil {
 		file.Close()
-		return false, common.NewErrorf("Failed to save Geofile %s: %v", stagePath, err)
+		_ = os.Remove(stagePath)
+		return false, fmt.Errorf("Failed to save Geofile %s: %w", stagePath, err)
 	}
 	if err := file.Close(); err != nil {
+		_ = os.Remove(stagePath)
 		return false, common.NewErrorf("Failed to save Geofile %s: %v", stagePath, err)
+	}
+	if written > limit {
+		_ = os.Remove(stagePath)
+		return false, common.NewErrorf("Geofile %s exceeds maximum allowed size of %d bytes", entry.FileName, limit)
 	}
 
 	// TLS protects the transport, not the artifact. Xray parses these databases
 	// when it builds its routing matchers, so a bad one takes the core down.
-	want, err := s.fetchGeofileDigest(client, assetURL+".sha256sum", entry.Asset)
+	want, err := s.fetchGeofileDigest(ctx, client, assetURL+".sha256sum", entry.Asset)
 	if err != nil {
 		return false, err
 	}
@@ -2694,8 +3454,14 @@ func (s *ServerService) stageGeofile(client *http.Client, entry geofileEntry, ta
 
 // fetchGeofileDigest downloads the .sha256sum sidecar published beside a geo
 // database and returns the digest it lists for assetName.
-func (s *ServerService) fetchGeofileDigest(client *http.Client, sumsURL, assetName string) (string, error) {
-	req, reqErr := http.NewRequestWithContext(context.Background(), http.MethodGet, sumsURL, nil)
+func (s *ServerService) fetchGeofileDigest(ctx context.Context, client *http.Client, sumsURL, assetName string) (string, error) {
+	reqCtx := ctx
+	if timeout := geofileMetadataTimeout; timeout > 0 {
+		var cancel context.CancelFunc
+		reqCtx, cancel = context.WithTimeout(ctx, timeout)
+		defer cancel()
+	}
+	req, reqErr := http.NewRequestWithContext(reqCtx, http.MethodGet, sumsURL, nil)
 	if reqErr != nil {
 		return "", fmt.Errorf("download geofile checksum: %w", reqErr)
 	}
@@ -2945,8 +3711,9 @@ func walkCertFiles(node any, out []string) []string {
 // proxy). A native handshake replaces the old `xray tls ping` subprocess so the
 // real dial/handshake failure (connection refused, timeout, …) surfaces
 // verbatim. `server` may be host or host:port; the port defaults to 443.
+// sni, when set, replaces the dial host as the SNI, as an outbound's serverName does.
 // allowPrivate lifts the SSRF guard for this one probe (the panel's confirmed opt-in).
-func (s *ServerService) GetRemoteCertHash(server string, allowPrivate bool) ([]string, error) {
+func (s *ServerService) GetRemoteCertHash(server, sni string, allowPrivate bool) ([]string, error) {
 	server = strings.TrimSpace(server)
 	if server == "" {
 		return nil, common.NewError("no server provided")
@@ -2955,6 +3722,10 @@ func (s *ServerService) GetRemoteCertHash(server string, allowPrivate bool) ([]s
 	host, port := server, "443"
 	if h, p, err := stdnet.SplitHostPort(server); err == nil {
 		host, port = h, p
+	}
+	serverName := strings.TrimSpace(sni)
+	if serverName == "" {
+		serverName = host
 	}
 
 	ctx, cancel := context.WithTimeout(netsafe.ContextWithAllowPrivate(context.Background(), allowPrivate), 10*time.Second)
@@ -2967,7 +3738,7 @@ func (s *ServerService) GetRemoteCertHash(server string, allowPrivate bool) ([]s
 	_ = tcpConn.SetDeadline(time.Now().Add(15 * time.Second))
 
 	tlsConn := utls.UClient(tcpConn, &utls.Config{
-		ServerName:         host,
+		ServerName:         serverName,
 		InsecureSkipVerify: true,
 		NextProtos:         []string{"h2", "http/1.1"},
 	}, utls.HelloChrome_Auto)
