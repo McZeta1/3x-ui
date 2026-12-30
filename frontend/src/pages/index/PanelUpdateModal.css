@@ -9,12 +9,20 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 24px;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-height: 48px;
+  padding: 10px 16px;
   border-bottom: 1px solid var(--ant-color-border-secondary);
 }
 
 .panel-update-version-list-item:last-child {
   border-bottom: 0;
+}
+
+.panel-update-version-list-item > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .panel-update-actions-row {
@@ -29,7 +37,49 @@
   max-height: 40vh;
   margin-top: 12px;
   overflow-y: auto;
-  padding: 8px 12px;
+  padding: 4px 8px;
   border: 1px solid var(--ant-color-border-secondary);
   border-radius: 8px;
+}
+
+.panel-update-build {
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+  margin: 0;
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--ant-color-border-secondary);
+  white-space: normal;
+}
+
+.panel-update-build:last-child {
+  border-bottom: 0;
+}
+
+.panel-update-build > .ant-radio {
+  align-self: flex-start;
+  margin-top: 2px;
+}
+
+.panel-update-build > span:last-child {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.panel-update-build-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.panel-update-build-message {
+  color: var(--ant-color-text-secondary);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }

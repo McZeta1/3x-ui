@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Button, Empty, Modal, Radio, Select, Space, Spin, Tag, Tooltip } from 'antd';
+import { Alert, Button, Empty, Modal, Radio, Select, Spin, Tag, Tooltip } from 'antd';
 import { CloudDownloadOutlined, RollbackOutlined } from '@ant-design/icons';
 
 import { HttpUtil, PromiseUtil } from '@/utils';
 import { formatPanelVersion } from '@/lib/panel-version';
 import type { PanelUpdateStatus } from '@/generated/types';
-import './VersionModal.css';
+import './PanelUpdateModal.css';
 
 type UpdateOutcome = 'success' | 'failed' | 'timeout';
 
@@ -378,24 +378,24 @@ export default function PanelUpdateModal({ open, info, onClose, onBusy }: PanelU
                   onChange={(event) => setSelectedCommit(event.target.value as string)}
                   style={{ width: '100%' }}
                 >
-                  <Space direction="vertical" style={{ width: '100%' }}>
-                    {builds.map((build) => {
-                      const installed = isInstalled(build, repo.currentCommit);
-                      return (
-                        <Radio key={build.commit} value={build.commit} style={{ width: '100%' }}>
-                          <Space wrap>
-                            <Tag color={installed ? 'green' : 'default'}>
-                              {installed
-                                ? t('pages.index.currentBuild')
-                                : formatPanelVersion(build.version)}
-                            </Tag>
-                            <span className="ov-mono">{buildIdentity(build).slice(0, 7)}</span>
-                            {build.message && <span>{build.message}</span>}
-                          </Space>
-                        </Radio>
-                      );
-                    })}
-                  </Space>
+                  {builds.map((build) => {
+                    const installed = isInstalled(build, repo.currentCommit);
+                    return (
+                      <Radio key={build.commit} value={build.commit} className="panel-update-build">
+                        <span className="panel-update-build-meta">
+                          <Tag color={installed ? 'green' : 'default'}>
+                            {installed
+                              ? t('pages.index.currentBuild')
+                              : formatPanelVersion(build.version)}
+                          </Tag>
+                          <span className="ov-mono">{buildIdentity(build).slice(0, 7)}</span>
+                        </span>
+                        {build.message && (
+                          <span className="panel-update-build-message">{build.message}</span>
+                        )}
+                      </Radio>
+                    );
+                  })}
                 </Radio.Group>
               )}
             </div>

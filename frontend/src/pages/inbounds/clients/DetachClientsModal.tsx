@@ -257,7 +257,9 @@ function DetachClientPicker({
       width: 90,
       render: (enabled: boolean) =>
         enabled ? (
-          <Tag color="success">{t('enable')}</Tag>
+          <Tag color="success" style={{ color: 'var(--ant-color-success-text)' }}>
+            {t('enable')}
+          </Tag>
         ) : (
           <Tag>{t('pages.inbounds.attachClientsStatusDisabled')}</Tag>
         ),

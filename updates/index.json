@@ -3,6 +3,16 @@
   "branch": "test",
   "builds": [
     {
+      "commit": "d6101d2c74cbdc12091b8ae0d51b123a43f2ee64",
+      "sourceCommit": "9167289517eacb1a010bff70ce12833e91119d12",
+      "version": "3.13.5",
+      "message": "fix(inbounds): meet contrast on detach status tag",
+      "builtAt": "2026-12-30T20:47:23Z",
+      "bundle": "updates/x-ui-linux-amd64-bundle.tar.gz",
+      "bundleSha256": "1e0df41c2b3ddf48c4624e71212192643697ddb27304a99d94319397607364eb",
+      "bundleSize": 60995360
+    },
+    {
       "commit": "3b54cfe556bde683c88c62db2f9b3bbceb78205b",
       "sourceCommit": "bba05724b62e4f2e70acb7bcca703c165465ba7f",
       "version": "3.13.5",
@@ -194,16 +204,6 @@
       "archive": "updates/x-ui-linux-amd64.gz",
       "sha256": "5da537fc5b89bf1ebe46ce283bf23d1bd92dd392a52a1ebf8be62eeb6a822b99",
       "size": 28980746
-    },
-    {
-      "commit": "03c77d48c386809ed6af544d711f8b8a131b6d3f",
-      "sourceCommit": "6b846a3902d660232b73ee98fb4c724f7f9db197",
-      "version": "3.12.0",
-      "message": "feat(monitoring): probe subscription inbounds and alert admins",
-      "builtAt": "2026-12-07T21:46:37Z",
-      "archive": "updates/x-ui-linux-amd64.gz",
-      "sha256": "c2976a528758db8bb772db8f7f58665b4b34ac9b53d40b52ca92d65009f946dd",
-      "size": 28979911
     }
   ]
 }
